@@ -9,28 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _No unreleased changes._
 
-## [1.2.0] - 2026-06-01
-
-### Added
-
-- **`observo-flaky-triage` skill** — triages a red Observo run and tells the
-  user, per failing case, whether it is a **real regression** or a **flaky
-  test**. The skill's core rule is to _consume_ the platform's computed
-  `flakiness_score` (function `qa.flakiness.v1`, window of the last 10 terminal
-  runs) via `get_lineage`, rather than reconstructing flakiness by hand from
-  cross-build pass/fail patterns — manual inference is slower and weaker than
-  the one provenance-backed score. It combines the score with the case's
-  `severity` / `type` and a consecutive-failure tie-breaker (a low-flakiness
-  case red for ≥ 2 runs in a row = high-confidence regression) to emit a ranked
-  verdict: 🔴 block / 🟠 re-check / 🟡 known flake. Read-only triage — muting,
-  bug-filing, and re-runs are offered as confirmed follow-ups, never
-  auto-executed. Triggers on "is this flaky?", "what's actually broken vs just
-  flaky?", "triage this red run", and similar.
-
-### Changed
-
-- `plugin.json` description now lists nine skills (was eight).
-
 ## [1.1.2] - 2026-05-17
 
 ### Documentation

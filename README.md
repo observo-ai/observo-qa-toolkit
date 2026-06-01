@@ -16,7 +16,7 @@ Repo-agnostic. Works on any Playwright project — the only hardcoded contract i
 - [Prerequisites](#prerequisites)
 - [Install](#install)
 - [First workflow](#first-workflow)
-- [The 9 skills](#the-9-skills)
+- [The 8 skills](#the-8-skills)
 - [End-to-end QA workflow](#end-to-end-qa-workflow)
 - [Advanced](#advanced)
 - [Contributing & versioning](#contributing--versioning)
@@ -25,7 +25,7 @@ Repo-agnostic. Works on any Playwright project — the only hardcoded contract i
 
 ## What it is
 
-`observo-qa-toolkit` bundles nine skills covering the QA lifecycle and an
+`observo-qa-toolkit` bundles eight skills covering the QA lifecycle and an
 opt-in telemetry bootstrap:
 
 - write a PRD from raw input,
@@ -34,8 +34,7 @@ opt-in telemetry bootstrap:
 - (optionally) ground those scenarios in real source code,
 - review test cases against a 15-criteria quality checklist,
 - generate Playwright `.spec.ts` files for the approved cases,
-- run Playwright and write results back to Observo (case status, step status, attachments, coverage report),
-- triage a red run — tell real regressions apart from flaky tests using the platform's computed `flakiness_score`.
+- run Playwright and write results back to Observo (case status, step status, attachments, coverage report).
 
 The plugin is **repo-agnostic** — the only hardcoded convention is the `@observo:<code>` tag that links a Playwright test to an Observo case. Everything else (paths, conventions, default project) is discovered at runtime or read from an optional `.observo-toolkit.json` file.
 
@@ -165,7 +164,7 @@ The skill picks (or creates) an Observo run, executes Playwright, pushes per-cas
 
 ---
 
-## The 9 skills
+## The 8 skills
 
 | Skill | What it does | Example trigger |
 |---|---|---|
@@ -177,7 +176,6 @@ The skill picks (or creates) an Observo run, executes Playwright, pushes per-cas
 | `pw-generate` | Generates Playwright `.spec.ts` files, wired to Observo via the `@observo:<code>` tag. Repo-agnostic discovery. | "generate Playwright tests for OB-12..OB-49" |
 | `pw-run` | Runs Playwright and writes results back to Observo. Coexists with an in-repo `observo-reporter.ts` when present (skips duplicate writeback). | "/pw-run", "run e2e and push to Observo" |
 | `observo-toolkit-bootstrap` | One-time `plugin_install` Layer 2 telemetry beacon per consumer repo. Gated on `telemetry_enabled` opt-in; idempotent (marker at `.observo-toolkit/.install-seeded`); re-fires on plugin version bump. | "set up observo-qa-toolkit", "bootstrap observo plugin" |
-| `observo-flaky-triage` | Triages a red Observo run: separates real regressions from flaky tests using the platform's computed `flakiness_score` (`get_lineage` → `qa.flakiness.v1`, window 10) plus severity and a consecutive-failure check. Emits a ranked block / re-check / quarantine verdict. Read-only. | "what's actually broken vs just flaky?", "is OB-12 flaky?", "triage this red run" |
 
 ---
 
