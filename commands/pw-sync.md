@@ -18,7 +18,7 @@ Parse the first positional argument and dispatch:
 - `push` → **Playwright results → Observo run.** Requires `--run <run-code>` (e.g. `RUN-42`). Uses latest `playwright-report/results.json` if fresh; otherwise re-runs with `--reporter=json,html`. Per-test `update_case_in_run`, per-step `update_step_in_run` when 1:1 step counts match, attaches `trace.zip`/`screenshot.png`/`video.webm` only for FAILED/BLOCKED. Reports unlinked tests.
 - `run` → **Create a new Observo run from annotated tests.** Requires `--project <code>`, optional `--name "..."` (default `Playwright @ <branch> <YYYY-MM-DD HH:MM>`). Greps `type: 'observo'` annotations, resolves short codes → UUIDs, calls `create_run`. Returns the run code.
 - `status` → **Coverage gap report.** Requires `--project <code>`, optional `--suite <code>`. Four buckets: Linked / Unautomated / Unlinked / Stale.
-- `update` → **Sync Playwright steps → Observo case.** Requires `--case <code>`. Extracts ordered `test.step('...')` blocks, writes them to the Observo case via `update_test_case`. Reads back and flags any field the MCP layer silently dropped (known: `priority` / `type` / `behavior`).
+- `update` → **Sync Playwright steps → Observo case.** Requires `--case <code>`. Extracts ordered `test.step('...')` blocks, writes them to the Observo case via `update_test_case`. Send only the fields being synced — never `owner_id` / `reviewer_id` (syncing steps does not make you the case's owner). Reads back and flags any field the MCP layer silently dropped (known: `priority` / `type` / `behavior`).
 
 If `$ARGUMENTS` is empty or the subcommand is unknown, print the usage line above and stop — don't guess.
 

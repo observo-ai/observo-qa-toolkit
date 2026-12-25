@@ -1,6 +1,6 @@
 ---
 name: observo-test-cases
-description: Generate test cases for a feature, requirement, or PRD and push them to the Observo test management platform with sensible defaults — status=IN_REVIEW and assignee = current user. Use when the user asks to "create test cases", "write test cases", "push test cases to Observo", "test cases for <module/requirement>", or similar. If the user did not explicitly say whether they want Observo records or local Jest/RTL/Playwright code, ask first via AskUserQuestion before doing anything.
+description: Generate test cases for a feature, requirement, or PRD and push them to the Observo test management platform with sensible defaults — status=IN_REVIEW and assignee = current user (new cases only; an existing case's owner is never changed). Use when the user asks to "create test cases", "write test cases", "push test cases to Observo", "test cases for <module/requirement>", or similar. If the user did not explicitly say whether they want Observo records or local Jest/RTL/Playwright code, ask first via AskUserQuestion before doing anything.
 ---
 
 # Observo Test Cases Skill
@@ -97,9 +97,9 @@ After sketching scenarios in step 2 and BEFORE pushing to Observo, try to ground
   - No match → create.
   - When the suite has many cases (>50), batch the comparison by area/feature block from the source doc to keep it tractable.
 
-### 4. Resolve assignee
+### 4. Resolve assignee (new cases only)
 
-Every case must be assigned to a user. The default assignee is the **current user themselves** (they want to review what's generated). Resolution chain:
+Every case **this skill creates** must be assigned to a user. The default assignee is the **current user themselves** (they want to review what's generated). This applies to `bulk_create_test_cases` / `create_test_case` only — never to an existing case (see *Existing cases keep their owner* below). Resolution chain:
 
 1. **From memory** — if a project-scoped memory entry stores the user's Observo email and/or UUID for this purpose (e.g. an entry named like "Observo default assignee"), use it.
 2. **Resolve email → UUID via MCP** — call `mcp__observo__list_account_users` with `search=<email>` and take the matching user's `id`. Use the resolved UUID for both `owner_id` and `reviewer_id`.
@@ -122,7 +122,7 @@ Use `mcp__observo__bulk_create_test_cases` (single call for the whole batch). Pe
 | `layer` | `LAYER_E2E` \| `LAYER_API` \| `LAYER_UNIT` (mostly E2E or API for Observo records) |
 | `type` | `CASE_TYPE_FUNCTIONAL` \| `CASE_TYPE_SECURITY` \| `CASE_TYPE_REGRESSION` \| `CASE_TYPE_INTEGRATION` \| `CASE_TYPE_SMOKE` \| `CASE_TYPE_ACCEPTANCE` \| `CASE_TYPE_USABILITY` \| `CASE_TYPE_PERFORMANCE` \| `CASE_TYPE_COMPATIBILITY` \| `CASE_TYPE_EXPLORATORY` \| `CASE_TYPE_OTHER` |
 | `behavior` | `BEHAVIOR_POSITIVE` \| `BEHAVIOR_NEGATIVE` \| `BEHAVIOR_DESTRUCTIVE` |
-| `automation_status` | `AUTOMATION_STATUS_MANUAL` by default; `AUTOMATION_STATUS_AUTOMATED` once a spec covers it |
+| `automation_status` | `AUTOMATION_STATUS_MANUAL` by default; `AUTOMATION_STATUS_AUTOMATED` only if a spec already covers the new case at creation time. Flipping an **existing** case to automated is an update — see *Existing cases keep their owner* |
 | `pre_conditions`, `post_conditions` | when material |
 | `steps` | ordered array of `{action, data, expected}` — Action / Data / Expected. Atomic. |
 
@@ -139,6 +139,14 @@ Default status for every freshly generated case is **`STATUS_IN_REVIEW`** — th
   3. `STATUS_APPROVED` — skip review (use sparingly)
 
 Ask the status question only when intent is otherwise unambiguous (i.e. you already know it's Observo records, not Jest code). If you're already disambiguating Observo-vs-Jest, you can combine both questions into a single `AskUserQuestion` call with two questions, to avoid two pop-ups in a row.
+
+### 5b. Existing cases keep their owner
+
+The assignee rule in step 4 is for cases this skill creates. When you update a case that already exists — marking it automated ("mark OB-12..OB-49 as automated"), changing its status, editing its fields — call `mcp__observo__update_test_case` with **only the fields the user asked to change**:
+
+- Marking a case automated is `payload = {"automation_status": "AUTOMATION_STATUS_AUTOMATED"}` and nothing else.
+- **Never send `owner_id` or `reviewer_id`** in an update unless the user explicitly asked to reassign that case. The owner is whoever owns the case — not whoever automated, edited or ran it. Omitting the field keeps the current owner.
+- An existing case that is unassigned, or owned by someone else, is not something to "fix": do not assign it to the current user or to `default_assignee`. If it looks wrong, mention it in the summary and let the user decide.
 
 ### 6. Post-create sanity check
 
@@ -227,3 +235,4 @@ If the user chose "wait" or "no" in step 1: end with one short line — "Automat
 - ❌ Pretending `priority` / `type` / `behavior` persisted when they didn't — always sanity-check by reading one or two cases back (see step 6).
 - ❌ Using short enum forms like `HIGH` / `FUNCTIONAL` / `POSITIVE` in payloads. They work today via the MCP normalizer (OB-241), but the prefixed form (`PRIORITY_HIGH`, `CASE_TYPE_FUNCTIONAL`, `BEHAVIOR_POSITIVE`) is the canonical wire format and avoids any failure if the deployed MCP build hasn't picked up the normalizer yet.
 - ❌ Silently dropping assignee — if you can't resolve UUID, say so in the summary.
+- ❌ Sending `owner_id` / `reviewer_id` when updating an existing case (marking it automated, changing status, editing fields) — it reassigns the case to whoever ran the skill. Only an explicit "reassign to …" from the user sets them on an update.
