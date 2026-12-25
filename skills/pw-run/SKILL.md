@@ -441,4 +441,4 @@ After a successful run:
 1. **Failures** — if any FAILED/BLOCKED cases, list them with the Observo case-in-run URL pattern and the trace.zip filename to point user at the right artifact in Observo UI.
 2. **Coverage gaps** — if `Unautomated > 0`, suggest invoking `pw-generate` against the unautomated cases to backfill specs.
 3. **Stale tags** — if `Stale > 0`, suggest grepping the codebase for those tags and either deleting the tag or restoring the Observo case.
-4. **`automation_status`** — remind user that this skill does NOT auto-flip to AUTOMATED. If they want to mark cases as automated after a clean green run, that's a separate natural-language ask: "mark OB-12..OB-49 as automated".
+4. **`automation_status`** — remind user that this skill does NOT auto-flip to AUTOMATED. If they want to mark cases as automated after a clean green run, that's a separate natural-language ask: "mark OB-12..OB-49 as automated" — an `update_test_case` with `payload = {"automation_status": "AUTOMATION_STATUS_AUTOMATED"}` only, never `owner_id` / `reviewer_id` (the case keeps its owner).

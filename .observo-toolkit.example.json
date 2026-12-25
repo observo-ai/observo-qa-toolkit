@@ -31,7 +31,9 @@
   // the prompt. No global default — without this field the skill
   // asks the user (interactive) or expects --project arg.
   "default_observo_project": "MYPROJ",
-  // Default assignee for cases created by observo-test-cases.
+  // Default assignee for cases created by observo-test-cases. Applied
+  // to NEW cases only — updating an existing case (e.g. marking it
+  // automated) never changes its owner or reviewer.
   // Resolves to owner_id + reviewer_id via mcp__observo__list_account_users.
   // Fallback when omitted: skill asks the user once and remembers.
   "default_assignee": "qa@mycompany.com",

@@ -7,7 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_No unreleased changes._
+### Fixed
+
+- **Marking a test case automated no longer reassigns its owner.** The
+  `observo-test-cases` skill told the agent that every case must be assigned
+  to the current user, without limiting that to cases it creates, so an agent
+  asked to "mark OB-12..OB-49 as automated" could send `owner_id` with the
+  update and hand the cases to whoever automated them. The assignee rule now
+  applies to new cases only; `observo-test-cases`, `pw-generate`, `pw-run`
+  and `/pw-sync update` spell out that an update sends only the fields the
+  user asked to change, and never `owner_id` / `reviewer_id` unless the user
+  explicitly asked to reassign.
 
 ## [1.1.2] - 2026-05-17
 

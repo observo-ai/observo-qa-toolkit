@@ -241,7 +241,7 @@ If `tsc` fails on generated code → fix before reporting success. If `--list` i
 
 ### 9. Don't touch `automation_status` at generation time
 
-**Do NOT call `mcp__observo__update_test_case` to flip `automation_status` to `AUTOMATION_STATUS_AUTOMATED`**. Convention: flip happens only after a real green run pushes results back, AND it's an explicit human decision (not a side effect of `pw-run` either). Tell user to run the suite via `/pw-run` (or `cd <playwright_root> && make full` with the in-repo reporter), then explicitly mark cases as automated via natural-language ("mark OB-12..OB-49 as automated") if/when they decide.
+**Do NOT call `mcp__observo__update_test_case` to flip `automation_status` to `AUTOMATION_STATUS_AUTOMATED`**. Convention: flip happens only after a real green run pushes results back, AND it's an explicit human decision (not a side effect of `pw-run` either). Tell user to run the suite via `/pw-run` (or `cd <playwright_root> && make full` with the in-repo reporter), then explicitly mark cases as automated via natural-language ("mark OB-12..OB-49 as automated") if/when they decide. That flip is `mcp__observo__update_test_case` with `payload = {"automation_status": "AUTOMATION_STATUS_AUTOMATED"}` only — never `owner_id` / `reviewer_id`: the case keeps its owner, it does not pass to whoever automated it.
 
 ### 10. Summary to user
 

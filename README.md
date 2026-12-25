@@ -208,7 +208,7 @@ The phases mirror what is shown in [First workflow](#first-workflow); pick which
 3. Projects scenarios from AC: happy / negative / boundary / security / integration / idempotency.
 4. (Auto) — invokes `observo-code-verifier` to ground scenarios in code when filesystem access is available.
 5. Locates / creates the Observo suite. Runs a semantic duplicate check.
-6. Resolves the assignee (config / memory / one-time ask).
+6. Resolves the assignee for the new cases (config / memory / one-time ask). Existing cases are never reassigned.
 7. Calls `mcp__observo__bulk_create_test_cases` for the whole batch.
 8. Default `status=IN_REVIEW`.
 
@@ -239,7 +239,7 @@ The skill never edits the case body, resolves comments, or approves cases — th
 4. Scaffolds a Page Object and adds testids to the selectors registry **only** when the consumer repo already uses those patterns.
 5. Runs `tsc --noEmit` + `playwright test --list` before reporting done.
 
-The skill does **not** flip `automation_status` to `AUTOMATED` — that happens after a green run, as an explicit human decision.
+The skill does **not** flip `automation_status` to `AUTOMATED` — that happens after a green run, as an explicit human decision. Marking a case automated changes only `automation_status`: the case keeps its owner and reviewer.
 
 ### Phase 5 — Run + writeback + coverage (`pw-run`)
 
