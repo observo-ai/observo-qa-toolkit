@@ -38,7 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writeback; it reports those shared steps with
   `update_step_in_run(precondition_path=…)`, writing a path only when the run
   case's snapshot (`get_case_in_run`) has a shared step there whose text
-  matches the step's title. It does so in reporter coexistence mode too.
+  matches the step's title. In reporter coexistence mode it does not write
+  them (the sidecar's run need not be the run of these results) and says so;
+  use `observo run import` or turn the in-repo reporter off.
   `/pw-sync push` and `update` follow the same split. A parametrized case gets
   no step writeback (no test records its example row); it is logged.
 

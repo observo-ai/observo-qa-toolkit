@@ -218,9 +218,9 @@ Save resolved `runKey` for the rest of the workflow, and resolve the run's UUID 
 If `<MetadataFile>` exists AND contains a `runKey` AND `OBSERVO_REPORTER_ENABLED=true` was set when Playwright ran (heuristic: check env at this skill invocation — if user just ran Playwright with env, the in-repo reporter already pushed):
 
 - **Coexistence mode ON.** Per-case, per-step, attachments, and run-level `results.json` upload — **already done by the reporter**. Do NOT re-push those.
-- **Still run step 8A (shared step writeback) for every test that has P-steps.** An in-repo reporter written before step groups knows nothing about P-paths, so shared step results would otherwise never be sent. 8A writes only `precondition_path` rows, and `update_step_in_run` is idempotent, so a reporter that does send them loses nothing. Parse `results.json` (step 6) for this.
-- Then skip to the coverage report and the summary.
-- Mention "reporter-coexistence active: skipped writeback (already done by in-repo observo-reporter); shared steps written by pw-run 8A" in summary. When a test has P-steps, also warn that the in-repo reporter must leave P-titled steps out of its own step count (step 8's split), or it will drop or shift the case's own step results; pw-run cannot correct what the reporter already wrote.
+- Step 8A does NOT run either. The sidecar names the run the reporter wrote to, which need not be the run of these results (a reporter can open a new run per invocation and rewrite the sidecar), so pw-run has no safe run to send shared step results to.
+- Skip to the coverage report and the summary.
+- Mention "reporter-coexistence active: skipped writeback (already done by in-repo observo-reporter)" in summary. When a test has P-steps, also say: **shared step (P-step) results were not written**; send them with `observo run import` (a CLI release that reports P-steps) or run pw-run with the in-repo reporter turned off. And warn that the in-repo reporter must leave P-titled steps out of its own step count (step 8's split), or it will drop or shift the case's own step results; pw-run cannot correct what the reporter already wrote.
 
 Otherwise — coexistence mode OFF; do the full writeback below.
 
