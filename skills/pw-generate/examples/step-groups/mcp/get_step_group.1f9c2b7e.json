@@ -1,0 +1,9 @@
+{
+  "group": { "id": "1f9c2b7e-4d3a-4c1e-9a55-0b8e6f2d7a10", "name": "Log in and get a token", "version_no": 7 },
+  "items": [
+    { "id": "a1000000-0000-4000-8000-000000000001", "position": 1, "kind": "step", "action": "Open the login page", "data": "", "expected": "The sign-in form is shown" },
+    { "id": "a1000000-0000-4000-8000-000000000002", "position": 2, "kind": "step", "action": "Sign in as {{regular_user_email}} with {{valid_password}}", "data": "", "expected": "The dashboard is shown" },
+    { "id": "a1000000-0000-4000-8000-000000000003", "position": 3, "kind": "group", "child_group_id": "7c41e0d2-9b6f-4f0a-8e3d-52a9c1b4e6f3", "child_group_name": "Refresh the session token", "child_group_version_no": 3 }
+  ],
+  "parents": []
+}

@@ -174,7 +174,7 @@ The skill picks (or creates) an Observo run, executes Playwright, pushes per-cas
 | `observo-code-verifier` | Grounds draft scenarios in actual source code (endpoint paths, error strings, validation rules). Gracefully degrades when there is no code access. | "verify these scenarios against the code" |
 | `observo-review-test-case` | Reviews one or more Observo cases against a 15-criteria quality checklist; posts per-issue comments via MCP; assigns a 0–10 score; flips status to `CHANGES_REQUESTED` when comments were created. | "review test case OB-12" |
 | `pw-generate` | Generates Playwright `.spec.ts` files, wired to Observo via the `@observo:<code>` tag. Repo-agnostic discovery. | "generate Playwright tests for OB-12..OB-49" |
-| `pw-run` | Runs Playwright and writes results back to Observo. Coexists with an in-repo `observo-reporter.ts` when present (skips duplicate writeback). | "/pw-run", "run e2e and push to Observo" |
+| `pw-run` | Runs Playwright and writes results back to Observo. Coexists with an in-repo `observo-reporter.ts` when present (skips duplicate writeback; shared step results are then not written). | "/pw-run", "run e2e and push to Observo" |
 | `observo-toolkit-bootstrap` | One-time `plugin_install` Layer 2 telemetry beacon per consumer repo. Gated on `telemetry_enabled` opt-in; idempotent (marker at `.observo-toolkit/.install-seeded`); re-fires on plugin version bump. | "set up observo-qa-toolkit", "bootstrap observo plugin" |
 
 ---
@@ -237,6 +237,7 @@ The skill never edits the case body, resolves comments, or approves cases — th
 2. Resolves the source (Observo codes / PRD / inline).
 3. Generates `.spec.ts` files — every test carries `@observo:<code>` plus an optional tier tag. Selectors are `data-testid` / `getByRole`; `waitForTimeout` is forbidden.
 4. Scaffolds a Page Object and adds testids to the selectors registry **only** when the consumer repo already uses those patterns.
+4a. **Step groups (Shared Steps).** A case whose Preconditions insert step groups gets one helper per group in `<spec_dir>/support/step-groups/<slug>.ts` (or `step_groups_dir` in `.observo-pw.json`, the file `pw-generate` reads its Playwright settings from), shared by every spec that uses the group. The test calls them first, `await logInAndGetAToken(page, 'P1')`; each helper takes its P-path as a parameter and reports `test.step('P1 <group>')` / `test.step('P1.2 <step>')`, which `pw-run` and `observo run import` send to Observo by path. With an in-repo `observo-reporter.ts` in coexistence mode, `pw-run` does not write shared step results; send them with `observo run import` (a CLI release that reports P-steps) or turn the reporter off. The reporter must also leave P-titled steps out of its own step count. The helper's header records the group's `version_no`; `/pw-sync groups` finds helpers whose group has moved on and offers to regenerate them. Cases without groups are generated as before. **Requires an Observo server release that ships the step group MCP tools** (`get_step_group`, `get_step_group_usage`, `list_step_groups`, and `precondition_path` on `update_step_in_run`). Worked example: [`skills/pw-generate/examples/step-groups/`](skills/pw-generate/examples/step-groups/).
 5. Runs `tsc --noEmit` + `playwright test --list` before reporting done.
 
 The skill does **not** flip `automation_status` to `AUTOMATED` — that happens after a green run, as an explicit human decision. Marking a case automated changes only `automation_status`: the case keeps its owner and reviewer.
@@ -268,7 +269,7 @@ CI gate on coverage:
 1. Same discovery as `pw-generate`.
 2. By default runs `npx playwright test --reporter=json,html,list`. `--reuse-results` opts out of the rerun.
 3. Resolves the target Observo run: `--run <key>` → sidecar `.observo-metadata.json.runKey` → `--create-run` (interactive confirm) → fail.
-4. Reporter coexistence: if the sidecar exists AND `OBSERVO_REPORTER_ENABLED=true`, the in-repo `observo-reporter.ts` already pushed everything; the skill only emits the coverage report.
+4. Reporter coexistence: if the sidecar exists AND `OBSERVO_REPORTER_ENABLED=true`, the in-repo `observo-reporter.ts` already pushed everything; the skill only emits the coverage report. Shared step (P-step) results are not written in this mode: send them with `observo run import` (a CLI release that reports P-steps) or turn the reporter off. The reporter must leave P-titled steps out of its own step count.
 5. Full writeback otherwise: per-case status + comment, per-step status (when step counts match), case-level attachments on `FAILED` / `BLOCKED`, run-level `results.json` as an event log (always).
 6. **Coverage report — always.** 4 buckets: Linked / Unautomated / Unlinked / Stale.
 7. `--fail-on-coverage-gap` (opt-in) → exit 2 if `Unautomated > 0 || Stale > 0`.
@@ -333,7 +334,7 @@ All fields are optional — the plugin falls back to sensible defaults when the 
     OBSERVO_REPORTER_ENABLED: "true"   # in-repo reporter writes per-test as Playwright runs
 ```
 
-If you already have an `observo-reporter.ts` doing inline writeback, `pw-run` detects the sidecar and skips duplicates — only coverage runs.
+If you already have an `observo-reporter.ts` doing inline writeback, `pw-run` detects the sidecar and skips duplicates — only coverage runs. Shared step (P-step) results are not written in this mode: send them with `observo run import` (a CLI release that reports P-steps) or turn the reporter off. The reporter must leave P-titled steps out of its own step count.
 
 ### `@observo:<code>` tag — the join key
 

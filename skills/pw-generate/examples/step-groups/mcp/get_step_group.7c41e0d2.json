@@ -1,0 +1,8 @@
+{
+  "group": { "id": "7c41e0d2-9b6f-4f0a-8e3d-52a9c1b4e6f3", "name": "Refresh the session token", "version_no": 3 },
+  "items": [
+    { "id": "b2000000-0000-4000-8000-000000000001", "position": 1, "kind": "step", "action": "Call the token refresh endpoint", "data": "", "expected": "It answers 200 with a new token" },
+    { "id": "b2000000-0000-4000-8000-000000000002", "position": 2, "kind": "step", "action": "Reload the dashboard", "data": "", "expected": "The user is still signed in" }
+  ],
+  "parents": [ { "group_id": "1f9c2b7e-4d3a-4c1e-9a55-0b8e6f2d7a10", "name": "Log in and get a token", "depth": 1 } ]
+}

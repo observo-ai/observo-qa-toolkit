@@ -1,0 +1,8 @@
+{
+  "group": { "id": "c2d8a4f1-3e7b-4a90-b6c5-e19f07d3a2b8", "name": "Seed a workspace", "version_no": 2 },
+  "items": [
+    { "id": "c3000000-0000-4000-8000-000000000001", "position": 1, "kind": "step", "action": "Create a workspace through the API", "data": "{{workspace_name}}", "expected": "The API answers 201" },
+    { "id": "c3000000-0000-4000-8000-000000000002", "position": 2, "kind": "step", "action": "Open the workspace list", "data": "", "expected": "The new workspace is listed" }
+  ],
+  "parents": []
+}

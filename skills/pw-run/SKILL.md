@@ -29,7 +29,7 @@ Runs Playwright tests (or reuses a fresh `results.json` via `--reuse-results`) a
   - Run-level attachment **always**: full `results.json` → `mcp__observo__upload_attachment` scope=run (event log for ontology, PRD D2).
   - 4-bucket coverage report at end, always.
   - Optional CI gate: `--fail-on-coverage-gap` → exit 2 if `Unautomated > 0 || Stale > 0`.
-  - Reporter coexistence: if sidecar `.observo-metadata.json` exists AND `OBSERVO_REPORTER_ENABLED=true`, the in-repo reporter already wrote per-case/per-step/attachments — skip duplicates; do **only** coverage + summary.
+  - Reporter coexistence: if sidecar `.observo-metadata.json` exists AND `OBSERVO_REPORTER_ENABLED=true`, the in-repo reporter already wrote per-case/per-step/attachments — skip duplicates; do **only** coverage + summary. Shared step (P-step) results are not written in this mode: send them with `observo run import` (a CLI release that reports P-steps) or turn the reporter off. The reporter must leave P-titled steps out of its own step count.
 - **ISN'T:**
   - Generating new specs → `pw-generate`.
   - Creating Observo test cases → `observo-test-cases`.
@@ -120,7 +120,7 @@ Slash-command argument string after `/pw-run`. Supported flags:
 | `--project <code>` | string | from config | Override `default_observo_project` (e.g. `OB`). |
 | `--grep <pattern>` | string | (unset) | Forwarded to `npx playwright test --grep <pattern>`. Ignored in Mode B (plan defines the scope). |
 | `--reuse-results` | bool | false | Skip Playwright run; parse existing `<ResultsJsonPath>`. For crash-recovery / re-push. |
-| `--keep-open` | bool | false | Don't finalize the run (status COMPLETED). Use when this is a partial push that will be followed by another. |
+| `--keep-open` | bool | false | Don't finalize the run (no summary written to its description). Use when this is a partial push that will be followed by another. |
 | `--fail-on-coverage-gap` | bool | false | Exit 2 if `Unautomated > 0 || Stale > 0` after writeback. For CI gating. |
 
 If unknown flags are passed → log warning, continue (don't error out).
@@ -211,15 +211,16 @@ Capture `run.run_key` (e.g. `RUN-42`) from response. This is the `runKey` used f
 
 A confirm-once UX prevents accidental run pollution but doesn't pester. The single `AskUserQuestion` from step 4.4 happens **only** in interactive default branch (no `--run`, no sidecar, no `--create-run`). Once the user confirms (or passes `--create-run` upfront), no further questions in this skill invocation.
 
-Save resolved `runKey` for the rest of the workflow.
+Save resolved `runKey` for the rest of the workflow, and resolve the run's UUID once with `mcp__observo__get_run(runKey)` (`runId`). Every tool below whose field is `run_id` (`update_case_in_run`, `update_step_in_run`, `get_case_in_run`) takes only that UUID, never a run key. `update_run` is the exception: its field is `run_key`.
 
 ### 5. Detect reporter coexistence
 
 If `<MetadataFile>` exists AND contains a `runKey` AND `OBSERVO_REPORTER_ENABLED=true` was set when Playwright ran (heuristic: check env at this skill invocation — if user just ran Playwright with env, the in-repo reporter already pushed):
 
-- **Coexistence mode ON.** Per-case, per-step, attachments, and run-level `results.json` upload — **already done by the reporter**. Do NOT re-push.
-- Skip directly to step 9 (coverage report) and step 10 (summary).
-- Mention "reporter-coexistence active: skipped writeback (already done by in-repo observo-reporter)" in summary.
+- **Coexistence mode ON.** Per-case, per-step, attachments, and run-level `results.json` upload — **already done by the reporter**. Do NOT re-push those.
+- Step 8A does NOT run either. The sidecar names the run the reporter wrote to, which need not be the run of these results (a reporter can open a new run per invocation and rewrite the sidecar), so pw-run has no safe run to send shared step results to.
+- Skip to the coverage report and the summary.
+- Mention "reporter-coexistence active: skipped writeback (already done by in-repo observo-reporter)" in summary. When a test has P-steps, also say: **shared step (P-step) results were not written**; send them with `observo run import` (a CLI release that reports P-steps) or run pw-run with the in-repo reporter turned off. And warn that the in-repo reporter must leave P-titled steps out of its own step count (step 8's split), or it will drop or shift the case's own step results; pw-run cannot correct what the reporter already wrote.
 
 Otherwise — coexistence mode OFF; do the full writeback below.
 
@@ -243,10 +244,11 @@ For each `(playwright_test, observo_code)` pair where the code resolved:
 
 ```
 mcp__observo__update_case_in_run
-  run_id: <runKey>          // accepts short code
+  run_id: <runId — the run UUID resolved in step 4B>
   case_short_code: <observo_code>
-  status: <mapped>
-  comment: <error message + stack, only on FAILED/BLOCKED; or "Passed on retry Nx" if retry>
+  payload:
+    status: <mapped>
+    comment: <error message + stack, only on FAILED/BLOCKED; or "Passed on retry Nx" if retry>
 ```
 
 **Status mapping** (must match the in-repo reporter):
@@ -261,12 +263,14 @@ mcp__observo__update_case_in_run
 
 ### 8. Per-step writeback
 
-For each test where `playwright_test.steps` filtered to `category='test.step'` count **equals** the Observo case's `steps[]` count:
+**Split the steps first** (the same rule `observo run import` uses). A step title that starts with a P-path, matching `^P([1-9][0-9]*(?:\.[1-9][0-9]*)*)(?:\.?(?:\s|$)|:)` (upper-case `P`, the path, then a space, a colon or the end), reports a shared step of the case's step groups: a **P-step**. Every other top-level user step (`category` `test.step`, or no `category` at all, which is how Playwright's JSON reporter writes user steps) is a **main step**. A P-step takes no number, so step group helpers called at the top of a test (`pw-generate` 5B) do not shift the case's own steps.
+
+For each test where the main-step count **equals** the Observo case's `steps[]` count:
 
 For step index `i` (0-based) → step_number `i+1`:
 ```
 mcp__observo__update_step_in_run
-  run_key: <runKey>
+  run_id: <runId — the run UUID resolved in step 4B>
   case_short_code: <observo_code>
   step_number: <i+1>
   status: <mapped from step.error presence>
@@ -274,6 +278,31 @@ mcp__observo__update_step_in_run
 ```
 
 If counts mismatch → skip step-level for this test entirely; log diff to summary as `step-mismatch: <code> playwright=N observo=M`.
+
+**Parametrized cases get no step writeback** (this step and 8A). A case that fanned out into example rows needs `example_row_number` on every step write, and nothing in this toolkit records which row a Playwright test ran, so any row would be a guess. When `update_step_in_run` or `get_case_in_run` answers InvalidArgument asking for an example row, stop step writeback for that case, log `step-rows-unsupported: <code>`, and keep its case-level result from step 7.
+
+### 8A. Shared step writeback (P-steps)
+
+Only when the test has P-steps. Search for them at any depth, inside other steps too. When a path occurs twice, report it once, as `failed` if any occurrence failed.
+
+**A path is a position, so check what is at it before writing.** Read the run case's snapshot once: `mcp__observo__get_case_in_run(run_id=<runId>, case_short_code)` → `precondition_steps`, each with `path`, `kind`, and `name` (group) or `action` / `expected` (step). The helper that produced the P-steps may be older than the run's snapshot (the group was edited, the case's groups reordered, the user declined a regeneration), and then the same path names a different step. So:
+
+- **text** of a P-step = its title with the whole P-path regex match removed (the path and whichever separator the regex accepted: a space, `.` plus a space, or `:`), then normalised: collapse every whitespace run to one space, trim both ends, then cut to 120 characters. `P1.2 Log in`, `P1.2. Log in` and `P1.2: Log in` all give `Log in`. **Expected text** of a snapshot row = its `name` (group) or `action` (step; `expected` when `action` is empty), normalised the same way (collapse every whitespace run to one space, trim both ends, then cut to 120 characters), the same derivation `pw-generate` uses for titles.
+- A P-step that **contains** P-steps (a group wrapper) must match a `kind: "group"` row with the same path and expected text. If it does not, log `p-step-mismatch: <code> <path>` and send **nothing** for any P-step under it.
+- A P-step with no P-steps under it is sent only when the snapshot has a `kind: "step"` row at its path **and** that row's expected text equals the P-step's text. Otherwise log `p-step-mismatch: <code> <path>` and send nothing for it.
+- A `kind: "group"` row is never written: its status is rolled up on the server.
+
+Any mismatch makes the summary suggest `/pw-sync groups`. A mismatch never falls back to writing by path alone.
+
+```
+mcp__observo__update_step_in_run
+  run_id: <runId — the run UUID resolved in step 4B>
+  case_short_code: <observo_code>
+  precondition_path: <"P1.2">
+  status: <FAILED if the step has an error, else PASSED>
+```
+
+Carry on past any single refusal. A failed shared step does not change the case's own status, which step 7 already set from the test result. Shared steps that never ran (the test stopped earlier) are left as they are.
 
 ### 9. Attachments — case-level on FAILED/BLOCKED + run-level always
 
@@ -335,12 +364,13 @@ This is the ontology event log per PRD D2.
 
 ### 10. Finalize run
 
-Unless `--keep-open` was passed:
+Unless `--keep-open` was passed, record the summary on the run. The run's status is derived by the server from its cases; this tool cannot set it.
 ```
 mcp__observo__update_run
-  run_id: <runKey>
-  status: COMPLETED
-  summary: "pw-run @ <branch?> — <X passed, Y failed, Z skipped, W blocked, U unlinked>"
+  project_id: <project UUID>
+  run_key: <runKey>          // this tool's field is run_key; it accepts the key or the UUID
+  payload:
+    description: "pw-run @ <branch?> — <X passed, Y failed, Z skipped, W blocked, U unlinked>"
 ```
 
 Skip finalize if user passed `--keep-open` (they're doing partial push; another `/pw-run` will close it).
@@ -381,7 +411,7 @@ Final summary to user:
 2. **Reporter coexistence:** active or skipped, and why.
 3. **Discovery snapshot** — same one-line block as `pw-generate`.
 4. **Writeback counts:** `pushed=X, passed=Y, failed=Z, skipped=W, blocked=V, unlinked=U`.
-5. **Step-mismatched cases** with counts.
+5. **Step-mismatched cases** with counts, `p-step-mismatch` paths (8A), and `step-rows-unsupported` cases (step 8).
 6. **Uploaded attachments** counts per scope (run / run_case / step).
 7. **Coverage report** (block from step 11).
 8. **Exit code** — 0 (success), 1 (Playwright had failures), 2 (`--fail-on-coverage-gap` triggered).
@@ -395,7 +425,7 @@ Final summary to user:
 - ❌ **Picking a test plan silently when the project has >1 active plan.** Always `AskUserQuestion` listing plans with case counts. Silent-pick is OK only when there's exactly one active plan; mention "single plan, no choice" in the discovery snapshot.
 - ❌ **Passing both `plan_key` and `case_ids` to `create_run`.** Server schema is `oneOf`; passing both is undefined behavior. Pick one mode and stick with it.
 - ❌ **Hardcoding paths** (`e2e/`, `playwright-report/results.json`, `OB`). All paths/codes come from discovery (`.observo-pw.json` + auto-detect) per D5. See `pw-generate` for the contract.
-- ❌ Re-pushing case/step/attachment when sidecar `.observo-metadata.json` exists and reporter was enabled. The reporter already did the work — duplicates inflate Observo records and S3 storage.
+- ❌ Re-pushing case/step/attachment when sidecar `.observo-metadata.json` exists and reporter was enabled. The reporter already did the work — duplicates inflate Observo records and S3 storage. Step 8A does not run in that mode either (step 5).
 - ❌ Treating non-zero Playwright exit as fatal. Playwright exits non-zero when tests fail — that's a signal to writeback, not a reason to abort.
 - ❌ Skipping the run-level `results.json` upload when there are no failures. Run-level upload is the **event log** (PRD D2), independent of pass/fail.
 - ❌ Pushing HTML report as an attachment. Human artifact, duplicates `results.json` for machines.
@@ -416,10 +446,11 @@ Final summary to user:
 - `mcp__observo__get_test_case` — fetch `steps[]` count for step-mismatch check.
 - `mcp__observo__list_runs`, `mcp__observo__get_run` — resolve run by key, verify existence.
 - `mcp__observo__create_run` — when `--create-run` flag passed.
-- `mcp__observo__update_case_in_run` — per-case writeback.
-- `mcp__observo__update_step_in_run` — per-step writeback (only when step counts match).
+- `mcp__observo__update_case_in_run` — per-case writeback. Takes the run UUID in `run_id`, the result in `payload`.
+- `mcp__observo__update_step_in_run` — per-step writeback (only when step counts match), and shared step writeback by `precondition_path` (8A). Takes the run UUID in `run_id`.
+- `mcp__observo__get_case_in_run` — the run case's `precondition_steps` (path, kind, name / action), so 8A writes only a shared step whose text matches the P-step's.
 - `mcp__observo__upload_attachment` — case-level (FAILED/BLOCKED) + run-level (always).
-- `mcp__observo__update_run` — finalize with status=COMPLETED + summary.
+- `mcp__observo__update_run` — finalize: write the summary into the run's `description` (`project_id`, `run_key`, `payload`). The server derives the run's status.
 
 No `mcp__observo__delete_*` tools — ever.
 
@@ -429,7 +460,7 @@ No `mcp__observo__delete_*` tools — ever.
 - **Default behavior:** always run Playwright + parse fresh `results.json`. `--reuse-results` is explicit opt-in for crash-recovery.
 - **Run resolution chain:** `--run` → sidecar `.observo-metadata.json.runKey` → `--create-run` → fail.
 - **Coverage gate:** OFF by default. Opt-in via `--fail-on-coverage-gap` for CI use.
-- **Finalize policy:** close run (COMPLETED) unless `--keep-open` passed.
+- **Finalize policy:** write the summary to the run's description unless `--keep-open` passed; the server derives the run's status.
 
 ## Open follow-ups
 
