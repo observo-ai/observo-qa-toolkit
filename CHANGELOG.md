@@ -50,7 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `update_step_in_run` take only the run UUID in `run_id`, and sent
   `update_case_in_run`'s result outside its `payload`, so case and step
   writeback could not succeed. It now resolves the UUID once, passes `run_id`
-  and `payload`, and sends `update_run` its `run_key`.
+  and `payload`. Finalize sent `update_run` a `status` and `summary` it does not
+  take; it now sends `project_id`, `run_key` and `payload.description` with
+  the summary, and leaves the run's status to the server.
 
 ## [1.1.3] - 2026-12-25
 

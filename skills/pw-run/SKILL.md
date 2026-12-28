@@ -120,7 +120,7 @@ Slash-command argument string after `/pw-run`. Supported flags:
 | `--project <code>` | string | from config | Override `default_observo_project` (e.g. `OB`). |
 | `--grep <pattern>` | string | (unset) | Forwarded to `npx playwright test --grep <pattern>`. Ignored in Mode B (plan defines the scope). |
 | `--reuse-results` | bool | false | Skip Playwright run; parse existing `<ResultsJsonPath>`. For crash-recovery / re-push. |
-| `--keep-open` | bool | false | Don't finalize the run (status COMPLETED). Use when this is a partial push that will be followed by another. |
+| `--keep-open` | bool | false | Don't finalize the run (no summary written to its description). Use when this is a partial push that will be followed by another. |
 | `--fail-on-coverage-gap` | bool | false | Exit 2 if `Unautomated > 0 || Stale > 0` after writeback. For CI gating. |
 
 If unknown flags are passed → log warning, continue (don't error out).
@@ -287,7 +287,7 @@ Only when the test has P-steps. Search for them at any depth, inside other steps
 
 **A path is a position, so check what is at it before writing.** Read the run case's snapshot once: `mcp__observo__get_case_in_run(run_id=<runId>, case_short_code)` → `precondition_steps`, each with `path`, `kind`, and `name` (group) or `action` / `expected` (step). The helper that produced the P-steps may be older than the run's snapshot (the group was edited, the case's groups reordered, the user declined a regeneration), and then the same path names a different step. So:
 
-- **text** of a P-step = its title with the whole P-path regex match removed (the path and whichever separator the regex accepted: a space, `.` plus a space, or `:`), then leading whitespace trimmed. `P1.2 Log in`, `P1.2. Log in` and `P1.2: Log in` all give `Log in`. **Expected text** of a snapshot row = its `name` (group) or `action` (step; `expected` when `action` is empty), with whitespace runs collapsed to one space and cut to 120 characters, the same derivation `pw-generate` uses for titles.
+- **text** of a P-step = its title with the whole P-path regex match removed (the path and whichever separator the regex accepted: a space, `.` plus a space, or `:`), then normalised: collapse every whitespace run to one space, trim both ends, then cut to 120 characters. `P1.2 Log in`, `P1.2. Log in` and `P1.2: Log in` all give `Log in`. **Expected text** of a snapshot row = its `name` (group) or `action` (step; `expected` when `action` is empty), normalised the same way (collapse every whitespace run to one space, trim both ends, then cut to 120 characters), the same derivation `pw-generate` uses for titles.
 - A P-step that **contains** P-steps (a group wrapper) must match a `kind: "group"` row with the same path and expected text. If it does not, log `p-step-mismatch: <code> <path>` and send **nothing** for any P-step under it.
 - A P-step with no P-steps under it is sent only when the snapshot has a `kind: "step"` row at its path **and** that row's expected text equals the P-step's text. Otherwise log `p-step-mismatch: <code> <path>` and send nothing for it.
 - A `kind: "group"` row is never written: its status is rolled up on the server.
@@ -364,12 +364,13 @@ This is the ontology event log per PRD D2.
 
 ### 10. Finalize run
 
-Unless `--keep-open` was passed:
+Unless `--keep-open` was passed, record the summary on the run. The run's status is derived by the server from its cases; this tool cannot set it.
 ```
 mcp__observo__update_run
+  project_id: <project UUID>
   run_key: <runKey>          // this tool's field is run_key; it accepts the key or the UUID
-  status: COMPLETED
-  summary: "pw-run @ <branch?> — <X passed, Y failed, Z skipped, W blocked, U unlinked>"
+  payload:
+    description: "pw-run @ <branch?> — <X passed, Y failed, Z skipped, W blocked, U unlinked>"
 ```
 
 Skip finalize if user passed `--keep-open` (they're doing partial push; another `/pw-run` will close it).
@@ -449,7 +450,7 @@ Final summary to user:
 - `mcp__observo__update_step_in_run` — per-step writeback (only when step counts match), and shared step writeback by `precondition_path` (8A). Takes the run UUID in `run_id`.
 - `mcp__observo__get_case_in_run` — the run case's `precondition_steps` (path, kind, name / action), so 8A writes only a shared step whose text matches the P-step's.
 - `mcp__observo__upload_attachment` — case-level (FAILED/BLOCKED) + run-level (always).
-- `mcp__observo__update_run` — finalize with status=COMPLETED + summary.
+- `mcp__observo__update_run` — finalize: write the summary into the run's `description` (`project_id`, `run_key`, `payload`). The server derives the run's status.
 
 No `mcp__observo__delete_*` tools — ever.
 
@@ -459,7 +460,7 @@ No `mcp__observo__delete_*` tools — ever.
 - **Default behavior:** always run Playwright + parse fresh `results.json`. `--reuse-results` is explicit opt-in for crash-recovery.
 - **Run resolution chain:** `--run` → sidecar `.observo-metadata.json.runKey` → `--create-run` → fail.
 - **Coverage gate:** OFF by default. Opt-in via `--fail-on-coverage-gap` for CI use.
-- **Finalize policy:** close run (COMPLETED) unless `--keep-open` passed.
+- **Finalize policy:** write the summary to the run's description unless `--keep-open` passed; the server derives the run's status.
 
 ## Open follow-ups
 
