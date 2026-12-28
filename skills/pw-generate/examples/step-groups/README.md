@@ -91,3 +91,22 @@ The parent stays current: it only calls the nested helper, and a nested group
 versions on its own. The sync shows the cases the group reaches
 (`get_step_group_usage`) and, on a yes, regenerates
 `refresh-the-session-token.ts` in place with `"version_no":4` in its header.
+
+## Edge case: a line separator in a group name
+
+Group names and step text are user text. [`mcp/get_step_group.e5a1c0de.json`](mcp/get_step_group.e5a1c0de.json)
+is a group named `"Sign in\u2028as caf\u00e9 admin"`: it holds U+2028 LINE
+SEPARATOR, which `JSON.stringify` leaves raw and which ends a `//` comment, so
+a header written with plain `JSON.stringify` would let the rest of the name
+run as code. 5B.4 escapes every non-ASCII character in the header, which gives
+[`sign-in-as-cafe-admin.ts`](output/tests/support/step-groups/sign-in-as-cafe-admin.ts):
+
+```
+// observo-step-group: {"group_id":"e5a1c0de-6b2f-4d8a-9c71-3f0e2a4b5d96","version_no":1,"name":"Sign in\u2028as caf\u00e9 admin"}
+```
+
+The line is pure ASCII, so the 5C index regex reads it, and `JSON.parse` gives
+back the exact name. The titles collapse whitespace (U+2028 included) to one
+space and keep the accent readable: `P1 Sign in as café admin`,
+`P1.1 Open the admin console`. The slug drops the accent:
+`sign-in-as-cafe-admin`.

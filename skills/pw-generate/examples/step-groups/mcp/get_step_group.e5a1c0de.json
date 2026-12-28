@@ -1,0 +1,7 @@
+{
+  "group": { "id": "e5a1c0de-6b2f-4d8a-9c71-3f0e2a4b5d96", "name": "Sign in\u2028as caf\u00e9 admin", "version_no": 1 },
+  "items": [
+    { "id": "d4000000-0000-4000-8000-000000000001", "position": 1, "kind": "step", "action": "Open the admin\u2029console", "data": "", "expected": "The admin console heading is shown" }
+  ],
+  "parents": []
+}

@@ -75,7 +75,7 @@ User asks to run e2e tests + push results to Observo:
 
 Same 3-tier resolution as `pw-generate`:
 
-**Layer A — read `.observo-pw.json`** (or `observo.pw` section in `package.json`) in repo root. Fields used by this skill:
+**Layer A — read `.observo-toolkit.json`** in repo root; when it is absent, the legacy `.observo-pw.json` (or the `observo.pw` section in `package.json`). Fields used by this skill:
 
 ```jsonc
 {
@@ -211,15 +211,16 @@ Capture `run.run_key` (e.g. `RUN-42`) from response. This is the `runKey` used f
 
 A confirm-once UX prevents accidental run pollution but doesn't pester. The single `AskUserQuestion` from step 4.4 happens **only** in interactive default branch (no `--run`, no sidecar, no `--create-run`). Once the user confirms (or passes `--create-run` upfront), no further questions in this skill invocation.
 
-Save resolved `runKey` for the rest of the workflow.
+Save resolved `runKey` for the rest of the workflow, and resolve the run's UUID once with `mcp__observo__get_run(runKey)` (`runId`): `update_step_in_run` takes only a run UUID in `run_id`, never a run key.
 
 ### 5. Detect reporter coexistence
 
 If `<MetadataFile>` exists AND contains a `runKey` AND `OBSERVO_REPORTER_ENABLED=true` was set when Playwright ran (heuristic: check env at this skill invocation — if user just ran Playwright with env, the in-repo reporter already pushed):
 
-- **Coexistence mode ON.** Per-case, per-step, attachments, and run-level `results.json` upload — **already done by the reporter**. Do NOT re-push.
-- Skip directly to step 9 (coverage report) and step 10 (summary).
-- Mention "reporter-coexistence active: skipped writeback (already done by in-repo observo-reporter)" in summary.
+- **Coexistence mode ON.** Per-case, per-step, attachments, and run-level `results.json` upload — **already done by the reporter**. Do NOT re-push those.
+- **Still run step 8A (shared step writeback) for every test that has P-steps.** An in-repo reporter written before step groups knows nothing about P-paths, so shared step results would otherwise never be sent. 8A writes only `precondition_path` rows, and `update_step_in_run` is idempotent, so a reporter that does send them loses nothing. Parse `results.json` (step 6) for this.
+- Then skip to the coverage report and the summary.
+- Mention "reporter-coexistence active: skipped writeback (already done by in-repo observo-reporter); shared steps written by pw-run 8A" in summary. When a test has P-steps, also warn that the in-repo reporter must leave P-titled steps out of its own step count (step 8's split), or it will drop or shift the case's own step results; pw-run cannot correct what the reporter already wrote.
 
 Otherwise — coexistence mode OFF; do the full writeback below.
 
@@ -268,7 +269,7 @@ For each test where the main-step count **equals** the Observo case's `steps[]` 
 For step index `i` (0-based) → step_number `i+1`:
 ```
 mcp__observo__update_step_in_run
-  run_key: <runKey>
+  run_id: <runId — the run UUID resolved in step 4B>
   case_short_code: <observo_code>
   step_number: <i+1>
   status: <mapped from step.error presence>
@@ -279,17 +280,22 @@ If counts mismatch → skip step-level for this test entirely; log diff to summa
 
 ### 8A. Shared step writeback (P-steps)
 
-Only when the test has P-steps. Search for them at any depth, inside other steps too. A P-step that has P-steps below it is a group: its status is rolled up on the server and cannot be set, so report only its P-descendants. A P-step with none below it is a shared step: report it. When a path occurs twice, report it once, as `failed` if any occurrence failed.
+Only when the test has P-steps. Search for them at any depth, inside other steps too. When a path occurs twice, report it once, as `failed` if any occurrence failed.
+
+**Which P-steps to send is decided by the run, not by the step tree.** Read the run case's snapshot once: `mcp__observo__get_case_in_run(run_id, case_short_code[, example_row_number])` → `precondition_steps`, each with `path` and `kind`. Send a P-step only when its path is a `kind: "step"` row there. A `kind: "group"` path is rolled up on the server and cannot be set, so it is skipped silently, even when nothing below it reported (a group whose subtree has no shared step). A path the snapshot does not have at all (the case's groups changed after the run was created, or after the spec was generated) is logged as `p-step-mismatch: <code> <path>`, and the summary suggests `/pw-sync groups`.
+
+**Parametrized cases.** When the case fanned out into several example rows (`get_case_in_run` without a row answers InvalidArgument with the row count), every read and write here needs `example_row_number` of the row this Playwright test ran. If the test does not identify its row, skip 8A for it and log `p-step-row-unknown: <code>`; never guess a row, and never log this as `p-step-mismatch`.
 
 ```
 mcp__observo__update_step_in_run
-  run_id: <run UUID — from get_run; this field takes no run key>
+  run_id: <runId — the run UUID resolved in step 4B>
   case_short_code: <observo_code>
   precondition_path: <"P1.2">
+  example_row_number: <row, parametrized cases only>
   status: <FAILED if the step has an error, else PASSED>
 ```
 
-A path the run does not have (the case's groups changed after the run was created, or after the spec was generated) is refused by the server: log it as `p-step-mismatch: <code> <path>`, carry on with the others, and suggest `/pw-sync groups`. A failed shared step does not change the case's own status, which step 7 already set from the test result. Shared steps that never ran (the test stopped earlier) are left as they are.
+Carry on past any single refusal. A failed shared step does not change the case's own status, which step 7 already set from the test result. Shared steps that never ran (the test stopped earlier) are left as they are.
 
 ### 9. Attachments — case-level on FAILED/BLOCKED + run-level always
 
@@ -433,7 +439,8 @@ Final summary to user:
 - `mcp__observo__list_runs`, `mcp__observo__get_run` — resolve run by key, verify existence.
 - `mcp__observo__create_run` — when `--create-run` flag passed.
 - `mcp__observo__update_case_in_run` — per-case writeback.
-- `mcp__observo__update_step_in_run` — per-step writeback (only when step counts match), and shared step writeback by `precondition_path` (8A).
+- `mcp__observo__update_step_in_run` — per-step writeback (only when step counts match), and shared step writeback by `precondition_path` (8A). Takes the run UUID in `run_id`.
+- `mcp__observo__get_case_in_run` — the run case's `precondition_steps` (path + kind), so 8A sends only shared step paths.
 - `mcp__observo__upload_attachment` — case-level (FAILED/BLOCKED) + run-level (always).
 - `mcp__observo__update_run` — finalize with status=COMPLETED + summary.
 

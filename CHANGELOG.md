@@ -32,7 +32,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pw-run` no longer counts a step titled with a P-path as one of the case's
   own steps, so a test that calls step group helpers keeps its per-step
   writeback; it reports those shared steps with
-  `update_step_in_run(precondition_path=…)`.
+  `update_step_in_run(precondition_path=…)`, sending only the paths the run
+  case's snapshot marks as shared steps (`get_case_in_run`), with
+  `example_row_number` for parametrized cases. It does so in reporter
+  coexistence mode too. `/pw-sync push` and `update` follow the same split.
+
+### Fixed
+
+- `pw-run` sent `run_key` to `update_step_in_run`, which takes only the run
+  UUID in `run_id`, so per-step writeback could not succeed. It now resolves
+  the UUID once and passes `run_id`.
+- `pw-generate` and `pw-run` read `.observo-toolkit.json` first, as the README
+  says, with `.observo-pw.json` as the legacy fallback.
 
 ## [1.1.3] - 2026-12-25
 
