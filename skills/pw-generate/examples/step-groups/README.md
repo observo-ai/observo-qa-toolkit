@@ -43,6 +43,13 @@ from step 5A lives at `utils/observo-vars.ts`.
 | `support/step-groups/seed-a-workspace.ts` | helper `seedAWorkspace(page, path)` |
 | `workspaces.spec.ts` | the case's test: `logInAndGetAToken(page, 'P1')`, `seedAWorkspace(page, 'P2')`, then the case's own two steps |
 
+Every helper has the signature `(page, path)`. Each shared step sits under a
+`// observo-step: <key>` line, the first 16 hex characters of SHA-256 over
+`JSON.stringify([action, data, expected])`; the sync keeps a step's body only
+while that key is unchanged. All three groups have direct steps, so each helper
+wraps its body in `test.step('<path> <group name>')`; a group with no direct
+steps would emit no wrapper, only its calls to nested helpers.
+
 Each helper starts with the header the sync reads:
 
 ```

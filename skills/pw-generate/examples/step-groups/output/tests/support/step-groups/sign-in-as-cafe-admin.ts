@@ -12,6 +12,7 @@ export async function signInAsCafeAdmin(page: Page, path: string): Promise<void>
     throw new Error(`signInAsCafeAdmin: path must look like P1 or P1.2, got ${JSON.stringify(path)}`);
   }
   await test.step(`${path} ` + "Sign in as café admin", async () => {
+    // observo-step: 30736d056c99fb9e
     await test.step(`${path}.1 ` + "Open the admin console", async () => {
       await page.goto('/admin');
       await expect(page.getByRole('heading', { name: 'Admin console' })).toBeVisible();

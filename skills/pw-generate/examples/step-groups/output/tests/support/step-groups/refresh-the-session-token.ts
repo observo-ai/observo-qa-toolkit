@@ -12,11 +12,13 @@ export async function refreshTheSessionToken(page: Page, path: string): Promise<
     throw new Error(`refreshTheSessionToken: path must look like P1 or P1.2, got ${JSON.stringify(path)}`);
   }
   await test.step(`${path} ` + "Refresh the session token", async () => {
+    // observo-step: a9c4d71b814b38bf
     await test.step(`${path}.1 ` + "Call the token refresh endpoint", async () => {
       const response = await page.request.post('/api/auth/refresh');
       expect(response.status()).toBe(200);
       expect((await response.json()).token).toBeTruthy();
     });
+    // observo-step: 1627bd0935abed6f
     await test.step(`${path}.2 ` + "Reload the dashboard", async () => {
       await page.reload();
       await expect(page.getByTestId('dashboard')).toBeVisible();

@@ -13,12 +13,14 @@ export async function seedAWorkspace(page: Page, path: string): Promise<void> {
     throw new Error(`seedAWorkspace: path must look like P1 or P1.2, got ${JSON.stringify(path)}`);
   }
   await test.step(`${path} ` + "Seed a workspace", async () => {
+    // observo-step: e97b5b310c197fe3
     await test.step(`${path}.1 ` + "Create a workspace through the API", async () => {
       const response = await page.request.post('/api/workspaces', {
         data: { name: await vars.get('workspace_name') },
       });
       expect(response.status()).toBe(201);
     });
+    // observo-step: 723ba7644e79835c
     await test.step(`${path}.2 ` + "Open the workspace list", async () => {
       await page.goto('/workspaces');
       await expect(page.getByRole('link', { name: await vars.get('workspace_name') })).toBeVisible();

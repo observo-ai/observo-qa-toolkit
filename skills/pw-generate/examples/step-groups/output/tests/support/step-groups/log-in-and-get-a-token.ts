@@ -14,10 +14,12 @@ export async function logInAndGetAToken(page: Page, path: string): Promise<void>
     throw new Error(`logInAndGetAToken: path must look like P1 or P1.2, got ${JSON.stringify(path)}`);
   }
   await test.step(`${path} ` + "Log in and get a token", async () => {
+    // observo-step: 306d2fc8b8075d62
     await test.step(`${path}.1 ` + "Open the login page", async () => {
       await page.goto('/login');
       await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     });
+    // observo-step: 8d2d3be4b44adb7c
     await test.step(`${path}.2 ` + "Sign in as {{regular_user_email}} with {{valid_password}}", async () => {
       await page.getByLabel('Email').fill(await vars.get('regular_user_email'));
       await page.getByLabel('Password').fill(await vars.get('valid_password'));

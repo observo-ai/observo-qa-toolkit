@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Playwright helpers for step groups (Shared Steps).** `pw-generate` writes
   each step group a case uses to its own helper,
   `<spec_dir>/support/step-groups/<slug>.ts` (configurable via
-  `step_groups_dir`), so a group edited in one place in Observo is one file to
+  `step_groups_dir` in `.observo-pw.json`), so a group edited in one place in Observo is one file to
   regenerate in code. The test calls the helpers first, in the case's order,
   with each group's P-path (`await logInAndGetAToken(page, 'P1')`); a helper
   wraps itself in `test.step('P1 <group name>')` and each shared step in
@@ -21,7 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `observo run import` parse to report shared step results by path. A helper
   is found by the `group_id` in its header, so regenerating never duplicates
   it, a renamed group keeps its file, and a slug collision gets the group id
-  as a suffix. Cases without groups are generated exactly as before.
+  as a suffix. A helper's code depends only on its own group's direct items
+  and its signature is always `(page, path)`, so its header version is enough
+  to tell whether it is stale. Cases without groups are generated exactly as
+  before; a case whose groups use `<<param>>` is skipped and reported.
+  Requires an Observo server release that ships the step group MCP tools.
 - **`/pw-sync groups`.** Compares the `version_no` in each helper's header with
   the group's current version (`get_step_group`), shows which cases a stale
   group reaches (`get_step_group_usage`), and offers to regenerate the stale
@@ -32,18 +36,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pw-run` no longer counts a step titled with a P-path as one of the case's
   own steps, so a test that calls step group helpers keeps its per-step
   writeback; it reports those shared steps with
-  `update_step_in_run(precondition_path=…)`, sending only the paths the run
-  case's snapshot marks as shared steps (`get_case_in_run`), with
-  `example_row_number` for parametrized cases. It does so in reporter
-  coexistence mode too. `/pw-sync push` and `update` follow the same split.
+  `update_step_in_run(precondition_path=…)`, writing a path only when the run
+  case's snapshot (`get_case_in_run`) has a shared step there whose text
+  matches the step's title. It does so in reporter coexistence mode too.
+  `/pw-sync push` and `update` follow the same split. A parametrized case gets
+  no step writeback (no test records its example row); it is logged.
 
 ### Fixed
 
-- `pw-run` sent `run_key` to `update_step_in_run`, which takes only the run
-  UUID in `run_id`, so per-step writeback could not succeed. It now resolves
-  the UUID once and passes `run_id`.
-- `pw-generate` and `pw-run` read `.observo-toolkit.json` first, as the README
-  says, with `.observo-pw.json` as the legacy fallback.
+- `pw-run` sent the run key where `update_case_in_run` and
+  `update_step_in_run` take only the run UUID in `run_id`, and sent
+  `update_case_in_run`'s result outside its `payload`, so case and step
+  writeback could not succeed. It now resolves the UUID once, passes `run_id`
+  and `payload`, and sends `update_run` its `run_key`.
 
 ## [1.1.3] - 2026-12-25
 

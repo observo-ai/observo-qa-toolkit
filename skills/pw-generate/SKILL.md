@@ -59,7 +59,7 @@ If the user did NOT explicitly say "Playwright" / "spec" / "e2e" / ".spec.ts" / 
 
 Before anything else, learn the consumer repo. **Don't assume** any path; resolve everything via three layers in order:
 
-**Layer A — read optional config `.observo-toolkit.json`** in repo root; when it is absent, the legacy `.observo-pw.json` (or the `observo.pw` section in `package.json`). Any field present here wins. Schema (all fields optional):
+**Layer A — read optional config `.observo-pw.json`** (or `observo.pw` section in `package.json`) in repo root. Any field present here wins. Schema (all fields optional):
 
 ```jsonc
 {
@@ -232,7 +232,9 @@ A step group is a project-level, ordered list of shared steps and nested groups 
 - the case's Nth group (Nth entry of `precondition_groups`, counted 1, 2, 3 in list order) is `PN`;
 - the Kth direct item of a group at path `X` is `X.K`, counting steps and nested groups together in `position` order. A nested group at `P1.3` has its own items at `P1.3.1`, `P1.3.2`, …
 
-The same group sits at different paths in different cases (P1 in one, P2.3 in another), so **a helper never hard-codes a path: it takes its own path as a parameter** and derives its children's paths from it. Each helper wraps itself in `test.step('<path> <group name>')` and each shared step in `test.step('<path>.<K> <step text>')`; a nested group is a call to its helper with `` `${path}.<K>` ``. A P-step that contains P-steps is a group: its status is rolled up on the server and only its children are reported. **A group whose subtree holds no shared step at any depth** (no items, or only nested groups that are themselves empty this way) **emits no `test.step` at all**, neither its own nor a call to a nested helper: an empty `P1` would be reported as a leaf, and the server refuses a status on a group. Its helper is still written (an empty body after the path check), so callers stay stable when steps are added later.
+The same group sits at different paths in different cases (P1 in one, P2.3 in another), so **a helper never hard-codes a path: it takes its own path as a parameter** and derives its children's paths from it. Each shared step is `test.step('<path>.<K> <step text>')`, and each nested group is ALWAYS a call to its helper with `` `${path}.<K>` ``, whatever that group holds today; the nested helper emits its own steps. A P-step that contains P-steps is a group: its status is rolled up on the server and only its children are reported.
+
+**A helper's code depends only on its own group's direct items**, never on what a nested group holds, so its header `version_no` is enough to tell whether it is stale (5C). One consequence: a helper wraps its body in `test.step('<path> <group name>')` **only when its group has at least one direct `kind: "step"` item**. That wrapper then always has a P-step inside it, so it can never be reported as a leaf (the server refuses a status on a group). A group with no direct steps, empty or holding only nested groups, emits no wrapper: its body is just the path check and the calls to its nested helpers, whose steps still carry their full paths (`P1.1.1`). A nested group that is empty emits nothing at all, and its parent's call to it stays, so the parent picks up its steps as soon as they exist.
 
 **3. File, slug and export name.** One file per group in `StepGroupsDir`:
 
@@ -244,7 +246,7 @@ Before writing, index `StepGroupsDir`: read the header line (below) of every `.t
 
 - **The group already has a helper** (its `group_id` is in `ExistingHelpers`) → never create a second file for the same group, even when the name now gives another slug. Then:
   - header `version_no` and `name` equal the group's → **reuse the file unchanged**; only add the import to the spec.
-  - otherwise the helper is stale, and 5C (which runs first in Mode A) has already asked about it. On a yes, it was regenerated in place with 5C's guards (keep unchanged step bodies, ask about uncommitted edits, show the cases it reaches); use it. On a no, leave the file as it is, call it as it is, and say in the summary that this spec calls a helper whose steps are older than the group (`vN`, group is at `vM`). 5B never rewrites an existing helper by itself.
+  - otherwise the helper is stale, and 5C (which runs first in Mode A) has already asked about it. On a yes, it was regenerated in place with 5C's guards (keep step bodies whose content is unchanged, ask about uncommitted edits, show the cases it reaches); use it. On a no, leave the file as it is, call it as it is, and say in the summary that this spec calls a helper whose steps are older than the group (`vN`, group is at `vM`). 5B never rewrites an existing helper by itself.
 - **No helper yet, and `<slug>.ts` is free** → create it.
 - **No helper yet, and `<slug>.ts` is taken** (a helper of another group whose name gives the same slug, or a hand-written file without a header) → use `<slug>-<first 8 hex of group_id>.ts` and export `<camelName>_<first 8 hex>`. Never overwrite a file whose header names another group or that has no header.
 - **Two files name the same `group_id`** (someone copied one) → stop and ask which to keep; do not guess.
@@ -269,11 +271,13 @@ export async function <exportName>(page: Page, path: string): Promise<void> {
   if (!/^P[1-9][0-9]*(\.[1-9][0-9]*)*$/.test(path)) {
     throw new Error(`<exportName>: path must look like P1 or P1.2, got ${JSON.stringify(path)}`);
   }
+  // the wrapper only when the group has at least one direct step (5B.2)
   await test.step(`${path} ` + <group name as a JSON string literal>, async () => {
+    // observo-step: <content key of item 1>
     await test.step(`${path}.1 ` + <step 1 text as a JSON string literal>, async () => {
       // the step's action, then one assertion for its expected result
     });
-    await <nestedHelper>(page, `${path}.2`);   // item 2 is a nested group
+    await <nestedHelper>(page, `${path}.2`);   // item 2 is a nested group: always called
   });
 }
 ```
@@ -282,9 +286,11 @@ Rules for the helper:
 
 - The **header line** `// observo-step-group: {…}` is ONE line of JSON with `group_id`, `version_no` and `name`, written as `JSON.stringify` writes them **and then with every non-ASCII character escaped as `\uXXXX`**: `JSON.stringify(h).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))`. The header is a `//` comment, and `JSON.stringify` leaves U+2028 / U+2029 raw; JavaScript and TypeScript treat both as line terminators, so a raw one would end the comment and turn the rest of the group name into code that runs on import. With the escape the line is pure ASCII and stays one line. It is what the sync (5C) reads; keep its prefix byte for byte.
 - **User text enters the file only as JSON string literals** (`JSON.stringify` of the text): in the header (escaped as above), and after the `` `${path}.K ` + `` prefix of a title. Never paste a group name or step text raw into a comment, a template literal or code: a newline would end a `//` comment, and a backtick or `${` would run as code. Every title, the group's and each step's, has its whitespace runs collapsed to one space, which removes line breaks and U+2028 / U+2029 (JavaScript's `\s` matches both), and is cut to 120 characters; a step title uses `action`, falling back to `expected` when `action` is empty. Title literals may keep other non-ASCII text readable: inside a string literal U+2028 / U+2029 would be legal anyway (ES2019+), but the collapse means they never get there.
-- The step body follows the same rules as a case step (step 5: selectors, waits, no credentials, no `waitForTimeout`), the same Page Object and selector policy (step 6), and uses `page` only. If the repo's specs use a fixture the group needs (an authenticated `request`, an API client), take it as an extra parameter after `path` (after `params`, when there is one), and say so in the summary.
+- **Each shared step carries its content key** on the line above its `test.step`: `// observo-step: <key>`, where key = the first 16 hex characters of SHA-256 over `JSON.stringify([action, data, expected])` of that item. It is hex only, so it is safe in a comment. 5C keeps a step's existing body only when this key is unchanged, so an edit to the step's data or expected result always gets new code, even when the title (its `action`) is the same.
+- The step body follows the same rules as a case step (step 5: selectors, waits, no credentials, no `waitForTimeout`) and the same Page Object and selector policy (step 6).
+- **The signature is always `(page: Page, path: string)`**, so a group's content can never change how its callers call it. API calls go through `page.request`. A group that cannot be written against `page` alone is not generated: say so in the summary, with the group's name.
 - `{{key}}` in a shared step resolves at runtime through `vars.get('<key>')` (step 5A), exactly as in a case step; the key joins the step 2.5 check.
-- `<<param>>` in a shared step is a value of the CASE, not of the group: the same group gets different values in different cases. The helper then takes `params: Readonly<Record<string, string>>` after `path`, reads `params['<name>']`, and passes `params` on to any nested helper that needs it. The spec passes the case's values, from the same source as the case's own `<<param>>` steps. If the case defines no value for a parameter its groups use (`attach_step_groups` warns about exactly this), stop and list the parameter; never invent a value or copy one from another case.
+- `<<param>>` in a shared step is not supported: its value belongs to the case (or to one of the case's example rows), and this skill does not generate parametrized cases. Skip a case whose groups use `<<param>>` anywhere in their subtree, and list it in the summary as skipped for that reason.
 
 **5. Call the helpers from the spec.** At the very start of the test body, one call per entry of `precondition_groups`, in order, with the literal path, before the case's own `test.step`s:
 
@@ -318,11 +324,15 @@ Workflow:
    - `group.version_no` equal to the header's → current.
    - `group.version_no` greater → **stale**. Call `mcp__observo__get_step_group_usage(group_id)` and show `transitive_case_count` and which of those case codes carry an `@observo:<code>` tag in local specs, so the user sees what the regeneration changes.
    - Header greater than the server, or the name changed → treat as stale too; say which.
-   - Not found (the group was deleted) → report it. Offer to delete the file only when no spec and no other helper imports it; otherwise leave it and list the importers.
-   A nested group versions on its own: a parent's `version_no` does not move when only a child's content changes, and it does not need to, since the parent only calls the child's helper.
-3. **Check the wiring** of each spec test that calls a helper: `mcp__observo__get_test_case` on its `@observo:<code>` and compare the calls at the top of the test (helper → path) with the case's current `precondition_groups`. A group added, removed or moved in the case changes the paths; offer to rewrite that test's calls.
+   - Not found (the group was deleted) → report it. Offer to delete the file only when no spec and no other helper CALLS it (count call sites, not import lines); otherwise leave it and list the callers.
+   A nested group versions on its own: a parent's `version_no` does not move when only a child's content changes, and it does not need to, because a parent's code depends only on its own direct items (5B.2) and its call signature never changes (5B.4).
+   - A helper no call site uses any more, while its group still exists, is listed as an **orphan**, for the user to keep or delete.
+3. **Check the wiring** of every local test tagged `@observo:<code>` in scope (all of them, or those of `--project` / `--case`), whether or not it calls a helper today: `mcp__observo__get_test_case` on its code, and compare the calls at the top of the test (helper → path) with the case's current `precondition_groups`. Flag:
+   - a test whose case now has groups but which calls no helper (the case was automated before its groups were attached): offer to insert the calls, writing any missing helper with 5B;
+   - a group added, removed or moved in the case, which changes the paths: offer to rewrite that test's calls.
+   When an edit removes the last call to a helper from a file, remove that file's import of it in the same edit.
 4. **Offer, once.** One `AskUserQuestion` listing every stale helper (file, `vN → vM`, rename if any, cases affected) and every miswired test: regenerate all / choose / skip. Nothing is written without a yes.
-5. **Regenerate** each accepted helper in place with 5B, from the group's current items, and write the new `version_no` into the header. A step whose text is unchanged (same JSON literal in the old file) keeps the body it has, so reviewed selectors survive; only new or changed steps get new code. If `git status --porcelain -- <file>` shows uncommitted changes in a helper, show them and ask before overwriting it. **If the exported signature changed** (the group gained or lost `params`, or a fixture parameter), every importer, parent helpers and specs found by their import of the file, must change its call: list them in the same offer and rewrite their calls on the same yes, so nothing is left calling the old signature. Then run the step 8 checks.
+5. **Regenerate** each accepted helper in place with 5B, from the group's current items, and write the new `version_no` into the header. A step whose content key (`// observo-step:`, 5B.4) is unchanged keeps the body it has, so reviewed selectors survive; a step whose action, data or expected result changed gets new code, and so does a step in a file without keys. If `git status --porcelain -- <file>` shows uncommitted changes in a helper, show them and ask before overwriting it. A nested group removed from the group removes its call, and its import with it. Then run the step 8 checks.
 6. **Report** current / regenerated / skipped / deleted-upstream / hand-written, one line each.
 
 The sync only reads Observo. It never edits a group, a case or a run.
@@ -407,6 +417,7 @@ Report after generation:
 - ❌ Pasting group or step text raw into code or comments. JSON string literals only (5B.4).
 - ❌ **Writing the header JSON without escaping non-ASCII.** `JSON.stringify` leaves U+2028 / U+2029 raw, and either one ends the `//` comment, so the rest of a group name runs as code when a spec imports the helper. Escape every non-ASCII character as `\uXXXX` in the header (5B.4).
 - ❌ Rewriting an existing helper from 5B without 5C's question and guards, or renaming one onto a file that belongs to another group or has no header.
+- ❌ Making a parent helper's code depend on what a nested group holds (skipping the call to an empty child, wrapping or not wrapping by a child's content). Its header version cannot see those changes.
 - ❌ Overwriting a file whose header names another group, or that has no header, on a slug collision. Suffix the new file with the group id instead.
 
 ## MCP tools used

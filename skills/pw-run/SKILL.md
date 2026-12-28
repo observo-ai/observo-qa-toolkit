@@ -75,7 +75,7 @@ User asks to run e2e tests + push results to Observo:
 
 Same 3-tier resolution as `pw-generate`:
 
-**Layer A — read `.observo-toolkit.json`** in repo root; when it is absent, the legacy `.observo-pw.json` (or the `observo.pw` section in `package.json`). Fields used by this skill:
+**Layer A — read `.observo-pw.json`** (or `observo.pw` section in `package.json`) in repo root. Fields used by this skill:
 
 ```jsonc
 {
@@ -211,7 +211,7 @@ Capture `run.run_key` (e.g. `RUN-42`) from response. This is the `runKey` used f
 
 A confirm-once UX prevents accidental run pollution but doesn't pester. The single `AskUserQuestion` from step 4.4 happens **only** in interactive default branch (no `--run`, no sidecar, no `--create-run`). Once the user confirms (or passes `--create-run` upfront), no further questions in this skill invocation.
 
-Save resolved `runKey` for the rest of the workflow, and resolve the run's UUID once with `mcp__observo__get_run(runKey)` (`runId`): `update_step_in_run` takes only a run UUID in `run_id`, never a run key.
+Save resolved `runKey` for the rest of the workflow, and resolve the run's UUID once with `mcp__observo__get_run(runKey)` (`runId`). Every tool below whose field is `run_id` (`update_case_in_run`, `update_step_in_run`, `get_case_in_run`) takes only that UUID, never a run key. `update_run` is the exception: its field is `run_key`.
 
 ### 5. Detect reporter coexistence
 
@@ -244,10 +244,11 @@ For each `(playwright_test, observo_code)` pair where the code resolved:
 
 ```
 mcp__observo__update_case_in_run
-  run_id: <runKey>          // accepts short code
+  run_id: <runId — the run UUID resolved in step 4B>
   case_short_code: <observo_code>
-  status: <mapped>
-  comment: <error message + stack, only on FAILED/BLOCKED; or "Passed on retry Nx" if retry>
+  payload:
+    status: <mapped>
+    comment: <error message + stack, only on FAILED/BLOCKED; or "Passed on retry Nx" if retry>
 ```
 
 **Status mapping** (must match the in-repo reporter):
@@ -278,20 +279,26 @@ mcp__observo__update_step_in_run
 
 If counts mismatch → skip step-level for this test entirely; log diff to summary as `step-mismatch: <code> playwright=N observo=M`.
 
+**Parametrized cases get no step writeback** (this step and 8A). A case that fanned out into example rows needs `example_row_number` on every step write, and nothing in this toolkit records which row a Playwright test ran, so any row would be a guess. When `update_step_in_run` or `get_case_in_run` answers InvalidArgument asking for an example row, stop step writeback for that case, log `step-rows-unsupported: <code>`, and keep its case-level result from step 7.
+
 ### 8A. Shared step writeback (P-steps)
 
 Only when the test has P-steps. Search for them at any depth, inside other steps too. When a path occurs twice, report it once, as `failed` if any occurrence failed.
 
-**Which P-steps to send is decided by the run, not by the step tree.** Read the run case's snapshot once: `mcp__observo__get_case_in_run(run_id, case_short_code[, example_row_number])` → `precondition_steps`, each with `path` and `kind`. Send a P-step only when its path is a `kind: "step"` row there. A `kind: "group"` path is rolled up on the server and cannot be set, so it is skipped silently, even when nothing below it reported (a group whose subtree has no shared step). A path the snapshot does not have at all (the case's groups changed after the run was created, or after the spec was generated) is logged as `p-step-mismatch: <code> <path>`, and the summary suggests `/pw-sync groups`.
+**A path is a position, so check what is at it before writing.** Read the run case's snapshot once: `mcp__observo__get_case_in_run(run_id=<runId>, case_short_code)` → `precondition_steps`, each with `path`, `kind`, and `name` (group) or `action` / `expected` (step). The helper that produced the P-steps may be older than the run's snapshot (the group was edited, the case's groups reordered, the user declined a regeneration), and then the same path names a different step. So:
 
-**Parametrized cases.** When the case fanned out into several example rows (`get_case_in_run` without a row answers InvalidArgument with the row count), every read and write here needs `example_row_number` of the row this Playwright test ran. If the test does not identify its row, skip 8A for it and log `p-step-row-unknown: <code>`; never guess a row, and never log this as `p-step-mismatch`.
+- **text** of a P-step = its title after the path and the one space that follows it. **Expected text** of a snapshot row = its `name` (group) or `action` (step; `expected` when `action` is empty), with whitespace runs collapsed to one space and cut to 120 characters, the same derivation `pw-generate` uses for titles.
+- A P-step that **contains** P-steps (a group wrapper) must match a `kind: "group"` row with the same path and expected text. If it does not, log `p-step-mismatch: <code> <path>` and send **nothing** for any P-step under it.
+- A P-step with no P-steps under it is sent only when the snapshot has a `kind: "step"` row at its path **and** that row's expected text equals the P-step's text. Otherwise log `p-step-mismatch: <code> <path>` and send nothing for it.
+- A `kind: "group"` row is never written: its status is rolled up on the server.
+
+Any mismatch makes the summary suggest `/pw-sync groups`. A mismatch never falls back to writing by path alone.
 
 ```
 mcp__observo__update_step_in_run
   run_id: <runId — the run UUID resolved in step 4B>
   case_short_code: <observo_code>
   precondition_path: <"P1.2">
-  example_row_number: <row, parametrized cases only>
   status: <FAILED if the step has an error, else PASSED>
 ```
 
@@ -360,7 +367,7 @@ This is the ontology event log per PRD D2.
 Unless `--keep-open` was passed:
 ```
 mcp__observo__update_run
-  run_id: <runKey>
+  run_key: <runKey>          // this tool's field is run_key; it accepts the key or the UUID
   status: COMPLETED
   summary: "pw-run @ <branch?> — <X passed, Y failed, Z skipped, W blocked, U unlinked>"
 ```
@@ -403,7 +410,7 @@ Final summary to user:
 2. **Reporter coexistence:** active or skipped, and why.
 3. **Discovery snapshot** — same one-line block as `pw-generate`.
 4. **Writeback counts:** `pushed=X, passed=Y, failed=Z, skipped=W, blocked=V, unlinked=U`.
-5. **Step-mismatched cases** with counts, and `p-step-mismatch` paths (8A).
+5. **Step-mismatched cases** with counts, `p-step-mismatch` paths (8A), and `step-rows-unsupported` cases (step 8).
 6. **Uploaded attachments** counts per scope (run / run_case / step).
 7. **Coverage report** (block from step 11).
 8. **Exit code** — 0 (success), 1 (Playwright had failures), 2 (`--fail-on-coverage-gap` triggered).
@@ -438,9 +445,9 @@ Final summary to user:
 - `mcp__observo__get_test_case` — fetch `steps[]` count for step-mismatch check.
 - `mcp__observo__list_runs`, `mcp__observo__get_run` — resolve run by key, verify existence.
 - `mcp__observo__create_run` — when `--create-run` flag passed.
-- `mcp__observo__update_case_in_run` — per-case writeback.
+- `mcp__observo__update_case_in_run` — per-case writeback. Takes the run UUID in `run_id`, the result in `payload`.
 - `mcp__observo__update_step_in_run` — per-step writeback (only when step counts match), and shared step writeback by `precondition_path` (8A). Takes the run UUID in `run_id`.
-- `mcp__observo__get_case_in_run` — the run case's `precondition_steps` (path + kind), so 8A sends only shared step paths.
+- `mcp__observo__get_case_in_run` — the run case's `precondition_steps` (path, kind, name / action), so 8A writes only a shared step whose text matches the P-step's.
 - `mcp__observo__upload_attachment` — case-level (FAILED/BLOCKED) + run-level (always).
 - `mcp__observo__update_run` — finalize with status=COMPLETED + summary.
 
