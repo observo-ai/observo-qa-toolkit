@@ -237,6 +237,7 @@ The skill never edits the case body, resolves comments, or approves cases — th
 2. Resolves the source (Observo codes / PRD / inline).
 3. Generates `.spec.ts` files — every test carries `@observo:<code>` plus an optional tier tag. Selectors are `data-testid` / `getByRole`; `waitForTimeout` is forbidden.
 4. Scaffolds a Page Object and adds testids to the selectors registry **only** when the consumer repo already uses those patterns.
+4a. **Step groups (Shared Steps).** A case whose Preconditions insert step groups gets one helper per group in `<spec_dir>/support/step-groups/<slug>.ts`, shared by every spec that uses the group. The test calls them first, `await logInAndGetAToken(page, 'P1')`; each helper takes its P-path as a parameter and reports `test.step('P1 <group>')` / `test.step('P1.2 <step>')`, which `pw-run` and `observo run import` send to Observo by path. The helper's header records the group's `version_no`; `/pw-sync groups` finds helpers whose group has moved on and offers to regenerate them. Cases without groups are generated as before. Worked example: [`skills/pw-generate/examples/step-groups/`](skills/pw-generate/examples/step-groups/).
 5. Runs `tsc --noEmit` + `playwright test --list` before reporting done.
 
 The skill does **not** flip `automation_status` to `AUTOMATED` — that happens after a green run, as an explicit human decision. Marking a case automated changes only `automation_status`: the case keeps its owner and reviewer.
@@ -311,6 +312,7 @@ All fields are optional — the plugin falls back to sensible defaults when the 
   "selectors_file": "e2e/utils/selectors.ts",
   "selectors_export": "TestIds",
   "fixtures_dir": "e2e/fixtures",
+  "step_groups_dir": "e2e/tests/support/step-groups",  // one helper per step group; default <spec_dir>/support/step-groups
   "tier_tags": ["@prod-safe"],
   "tier_tag_required": true,
   "reporter_path": "e2e/reporters/observo-reporter.ts",

@@ -1,12 +1,12 @@
 ---
 name: pw-sync
-description: Playwright ↔ Observo bridge. Usage: /pw-sync <import|push|run|status|update> [options]
-argument-hint: <import|push|run|status|update> [--project <code>] [--suite <code>] [--run <code>] [--case <code>] [--name "<text>"]
+description: Playwright ↔ Observo bridge. Usage: /pw-sync <import|push|run|status|update|groups> [options]
+argument-hint: <import|push|run|status|update|groups> [--project <code>] [--suite <code>] [--run <code>] [--case <code>] [--name "<text>"]
 ---
 
 # /pw-sync
 
-Sync Playwright tests with Observo — import cases as specs, create runs, push results with attachments, report coverage gaps, or update cases from drifted tests.
+Sync Playwright tests with Observo — import cases as specs, create runs, push results with attachments, report coverage gaps, update cases from drifted tests, or regenerate step group helpers whose group changed.
 
 Arguments: $ARGUMENTS
 
@@ -19,6 +19,7 @@ Parse the first positional argument and dispatch:
 - `run` → **Create a new Observo run from annotated tests.** Requires `--project <code>`, optional `--name "..."` (default `Playwright @ <branch> <YYYY-MM-DD HH:MM>`). Greps `type: 'observo'` annotations, resolves short codes → UUIDs, calls `create_run`. Returns the run code.
 - `status` → **Coverage gap report.** Requires `--project <code>`, optional `--suite <code>`. Four buckets: Linked / Unautomated / Unlinked / Stale.
 - `update` → **Sync Playwright steps → Observo case.** Requires `--case <code>`. Extracts ordered `test.step('...')` blocks, writes them to the Observo case via `update_test_case`. Send only the fields being synced — never `owner_id` / `reviewer_id` (syncing steps does not make you the case's owner). Reads back and flags any field the MCP layer silently dropped (known: `priority` / `type` / `behavior`).
+- `groups` → **Observo step groups → Playwright helpers.** Optional `--project <code>`, `--case <code>`. Reads the `// observo-step-group: {"group_id":…,"version_no":…}` header of every helper in the step groups dir, compares `version_no` with the group's current one (`get_step_group`), shows the cases each stale group reaches (`get_step_group_usage`), and offers once to regenerate the stale helpers and rewire tests whose case reordered its groups. Read-only on the Observo side. Specified in the `pw-generate` skill, sections 5B (helper shape) and 5C (this sync) — follow those, not the reference below.
 
 If `$ARGUMENTS` is empty or the subcommand is unknown, print the usage line above and stop — don't guess.
 

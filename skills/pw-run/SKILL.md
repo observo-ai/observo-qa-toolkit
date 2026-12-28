@@ -261,7 +261,9 @@ mcp__observo__update_case_in_run
 
 ### 8. Per-step writeback
 
-For each test where `playwright_test.steps` filtered to `category='test.step'` count **equals** the Observo case's `steps[]` count:
+**Split the steps first** (the same rule `observo run import` uses). A step title that starts with a P-path, matching `^P([1-9][0-9]*(?:\.[1-9][0-9]*)*)(?:\.?(?:\s|$)|:)` (upper-case `P`, the path, then a space, a colon or the end), reports a shared step of the case's step groups: a **P-step**. Every other top-level user step (`category` `test.step`, or no `category` at all, which is how Playwright's JSON reporter writes user steps) is a **main step**. A P-step takes no number, so step group helpers called at the top of a test (`pw-generate` 5B) do not shift the case's own steps.
+
+For each test where the main-step count **equals** the Observo case's `steps[]` count:
 
 For step index `i` (0-based) → step_number `i+1`:
 ```
@@ -274,6 +276,20 @@ mcp__observo__update_step_in_run
 ```
 
 If counts mismatch → skip step-level for this test entirely; log diff to summary as `step-mismatch: <code> playwright=N observo=M`.
+
+### 8A. Shared step writeback (P-steps)
+
+Only when the test has P-steps. Search for them at any depth, inside other steps too. A P-step that has P-steps below it is a group: its status is rolled up on the server and cannot be set, so report only its P-descendants. A P-step with none below it is a shared step: report it. When a path occurs twice, report it once, as `failed` if any occurrence failed.
+
+```
+mcp__observo__update_step_in_run
+  run_id: <run UUID — from get_run; this field takes no run key>
+  case_short_code: <observo_code>
+  precondition_path: <"P1.2">
+  status: <FAILED if the step has an error, else PASSED>
+```
+
+A path the run does not have (the case's groups changed after the run was created, or after the spec was generated) is refused by the server: log it as `p-step-mismatch: <code> <path>`, carry on with the others, and suggest `/pw-sync groups`. A failed shared step does not change the case's own status, which step 7 already set from the test result. Shared steps that never ran (the test stopped earlier) are left as they are.
 
 ### 9. Attachments — case-level on FAILED/BLOCKED + run-level always
 
@@ -381,7 +397,7 @@ Final summary to user:
 2. **Reporter coexistence:** active or skipped, and why.
 3. **Discovery snapshot** — same one-line block as `pw-generate`.
 4. **Writeback counts:** `pushed=X, passed=Y, failed=Z, skipped=W, blocked=V, unlinked=U`.
-5. **Step-mismatched cases** with counts.
+5. **Step-mismatched cases** with counts, and `p-step-mismatch` paths (8A).
 6. **Uploaded attachments** counts per scope (run / run_case / step).
 7. **Coverage report** (block from step 11).
 8. **Exit code** — 0 (success), 1 (Playwright had failures), 2 (`--fail-on-coverage-gap` triggered).
@@ -417,7 +433,7 @@ Final summary to user:
 - `mcp__observo__list_runs`, `mcp__observo__get_run` — resolve run by key, verify existence.
 - `mcp__observo__create_run` — when `--create-run` flag passed.
 - `mcp__observo__update_case_in_run` — per-case writeback.
-- `mcp__observo__update_step_in_run` — per-step writeback (only when step counts match).
+- `mcp__observo__update_step_in_run` — per-step writeback (only when step counts match), and shared step writeback by `precondition_path` (8A).
 - `mcp__observo__upload_attachment` — case-level (FAILED/BLOCKED) + run-level (always).
 - `mcp__observo__update_run` — finalize with status=COMPLETED + summary.
 

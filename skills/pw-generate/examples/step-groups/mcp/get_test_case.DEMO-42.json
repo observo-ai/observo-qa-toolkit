@@ -1,0 +1,47 @@
+{
+  "test_case": {
+    "id": "5b0e7c3a-2f4d-4e81-a6b9-3c7d1e0f9a24",
+    "code": "DEMO-42",
+    "name": "Owner renames a workspace from its settings",
+    "suite_name": "Workspaces",
+    "layer": "LAYER_E2E",
+    "behavior": "BEHAVIOR_NON_DESTRUCTIVE",
+    "automation_status": "AUTOMATION_STATUS_NOT_AUTOMATED",
+    "pre_conditions": "",
+    "steps": [
+      { "step_number": 1, "action": "Open the workspace settings", "data": "", "expected": "The settings page shows the workspace name" },
+      { "step_number": 2, "action": "Rename the workspace and save", "data": "Renamed workspace", "expected": "The new name is shown" }
+    ]
+  },
+  "precondition_groups": [
+    {
+      "group_id": "1f9c2b7e-4d3a-4c1e-9a55-0b8e6f2d7a10",
+      "position": 1,
+      "name": "Log in and get a token",
+      "version_no": 7,
+      "items": [
+        { "item_id": "a1000000-0000-4000-8000-000000000001", "kind": "step", "action": "Open the login page", "data": "", "expected": "The sign-in form is shown" },
+        { "item_id": "a1000000-0000-4000-8000-000000000002", "kind": "step", "action": "Sign in as {{regular_user_email}} with {{valid_password}}", "data": "", "expected": "The dashboard is shown" },
+        {
+          "item_id": "a1000000-0000-4000-8000-000000000003", "kind": "group",
+          "group_id": "7c41e0d2-9b6f-4f0a-8e3d-52a9c1b4e6f3", "name": "Refresh the session token", "version_no": 3,
+          "children": [
+            { "item_id": "b2000000-0000-4000-8000-000000000001", "kind": "step", "action": "Call the token refresh endpoint", "data": "", "expected": "It answers 200 with a new token" },
+            { "item_id": "b2000000-0000-4000-8000-000000000002", "kind": "step", "action": "Reload the dashboard", "data": "", "expected": "The user is still signed in" }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "c2d8a4f1-3e7b-4a90-b6c5-e19f07d3a2b8",
+      "position": 2,
+      "name": "Seed a workspace",
+      "version_no": 2,
+      "items": [
+        { "item_id": "c3000000-0000-4000-8000-000000000001", "kind": "step", "action": "Create a workspace through the API", "data": "{{workspace_name}}", "expected": "The API answers 201" },
+        { "item_id": "c3000000-0000-4000-8000-000000000002", "kind": "step", "action": "Open the workspace list", "data": "", "expected": "The new workspace is listed" }
+      ]
+    }
+  ],
+  "rendered_preconditions": "<!-- observo:shared-steps -->\n**Shared steps**\n- P1 Log in and get a token\n  - P1.1 Open the login page — — The sign-in form is shown\n  - P1.2 Sign in as {{regular_user_email}} with {{valid_password}} — — The dashboard is shown\n  - P1.3 Refresh the session token\n    - P1.3.1 Call the token refresh endpoint — — It answers 200 with a new token\n    - P1.3.2 Reload the dashboard — — The user is still signed in\n- P2 Seed a workspace\n  - P2.1 Create a workspace through the API — {{workspace_name}} — The API answers 201\n  - P2.2 Open the workspace list — — The new workspace is listed"
+}

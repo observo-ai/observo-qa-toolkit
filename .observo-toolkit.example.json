@@ -51,6 +51,9 @@
   "selectors_export": "TestIds",
   // Custom Playwright fixtures directory.
   "fixtures_dir": "e2e/fixtures",
+  // Where pw-generate writes one helper per Observo step group (Shared
+  // Steps). Fallback when omitted: <spec_dir>/support/step-groups.
+  "step_groups_dir": "e2e/tests/support/step-groups",
   // Tier vocabulary used by the consumer repo. Order matters:
   // safest → riskiest. Empty array → tier tagging skipped entirely.
   "tier_tags": ["@prod-safe", "@full-stack", "@destructive"],

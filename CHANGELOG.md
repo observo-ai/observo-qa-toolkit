@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Playwright helpers for step groups (Shared Steps).** `pw-generate` writes
+  each step group a case uses to its own helper,
+  `<spec_dir>/support/step-groups/<slug>.ts` (configurable via
+  `step_groups_dir`), so a group edited in one place in Observo is one file to
+  regenerate in code. The test calls the helpers first, in the case's order,
+  with each group's P-path (`await logInAndGetAToken(page, 'P1')`); a helper
+  wraps itself in `test.step('P1 <group name>')` and each shared step in
+  `test.step('P1.2 <step text>')`, and a nested group is a call to its own
+  helper with the path extended (`P1.3`). These titles are what `pw-run` and
+  `observo run import` parse to report shared step results by path. A helper
+  is found by the `group_id` in its header, so regenerating never duplicates
+  it, a renamed group keeps its file, and a slug collision gets the group id
+  as a suffix. Cases without groups are generated exactly as before.
+- **`/pw-sync groups`.** Compares the `version_no` in each helper's header with
+  the group's current version (`get_step_group`), shows which cases a stale
+  group reaches (`get_step_group_usage`), and offers to regenerate the stale
+  helpers and rewire tests whose case reordered its groups.
+
+### Changed
+
+- `pw-run` no longer counts a step titled with a P-path as one of the case's
+  own steps, so a test that calls step group helpers keeps its per-step
+  writeback; it reports those shared steps with
+  `update_step_in_run(precondition_path=…)`.
+
 ## [1.1.3] - 2026-12-25
 
 ### Fixed
