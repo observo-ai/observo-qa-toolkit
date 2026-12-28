@@ -29,7 +29,7 @@ Runs Playwright tests (or reuses a fresh `results.json` via `--reuse-results`) a
   - Run-level attachment **always**: full `results.json` → `mcp__observo__upload_attachment` scope=run (event log for ontology, PRD D2).
   - 4-bucket coverage report at end, always.
   - Optional CI gate: `--fail-on-coverage-gap` → exit 2 if `Unautomated > 0 || Stale > 0`.
-  - Reporter coexistence: if sidecar `.observo-metadata.json` exists AND `OBSERVO_REPORTER_ENABLED=true`, the in-repo reporter already wrote per-case/per-step/attachments — skip duplicates; do **only** coverage + summary.
+  - Reporter coexistence: if sidecar `.observo-metadata.json` exists AND `OBSERVO_REPORTER_ENABLED=true`, the in-repo reporter already wrote per-case/per-step/attachments — skip duplicates; do **only** coverage + summary. Shared step (P-step) results are not written in this mode: send them with `observo run import` (a CLI release that reports P-steps) or turn the reporter off. The reporter must leave P-titled steps out of its own step count.
 - **ISN'T:**
   - Generating new specs → `pw-generate`.
   - Creating Observo test cases → `observo-test-cases`.
@@ -287,7 +287,7 @@ Only when the test has P-steps. Search for them at any depth, inside other steps
 
 **A path is a position, so check what is at it before writing.** Read the run case's snapshot once: `mcp__observo__get_case_in_run(run_id=<runId>, case_short_code)` → `precondition_steps`, each with `path`, `kind`, and `name` (group) or `action` / `expected` (step). The helper that produced the P-steps may be older than the run's snapshot (the group was edited, the case's groups reordered, the user declined a regeneration), and then the same path names a different step. So:
 
-- **text** of a P-step = its title after the path and the one space that follows it. **Expected text** of a snapshot row = its `name` (group) or `action` (step; `expected` when `action` is empty), with whitespace runs collapsed to one space and cut to 120 characters, the same derivation `pw-generate` uses for titles.
+- **text** of a P-step = its title with the whole P-path regex match removed (the path and whichever separator the regex accepted: a space, `.` plus a space, or `:`), then leading whitespace trimmed. `P1.2 Log in`, `P1.2. Log in` and `P1.2: Log in` all give `Log in`. **Expected text** of a snapshot row = its `name` (group) or `action` (step; `expected` when `action` is empty), with whitespace runs collapsed to one space and cut to 120 characters, the same derivation `pw-generate` uses for titles.
 - A P-step that **contains** P-steps (a group wrapper) must match a `kind: "group"` row with the same path and expected text. If it does not, log `p-step-mismatch: <code> <path>` and send **nothing** for any P-step under it.
 - A P-step with no P-steps under it is sent only when the snapshot has a `kind: "step"` row at its path **and** that row's expected text equals the P-step's text. Otherwise log `p-step-mismatch: <code> <path>` and send nothing for it.
 - A `kind: "group"` row is never written: its status is rolled up on the server.
@@ -424,7 +424,7 @@ Final summary to user:
 - ❌ **Picking a test plan silently when the project has >1 active plan.** Always `AskUserQuestion` listing plans with case counts. Silent-pick is OK only when there's exactly one active plan; mention "single plan, no choice" in the discovery snapshot.
 - ❌ **Passing both `plan_key` and `case_ids` to `create_run`.** Server schema is `oneOf`; passing both is undefined behavior. Pick one mode and stick with it.
 - ❌ **Hardcoding paths** (`e2e/`, `playwright-report/results.json`, `OB`). All paths/codes come from discovery (`.observo-pw.json` + auto-detect) per D5. See `pw-generate` for the contract.
-- ❌ Re-pushing case/step/attachment when sidecar `.observo-metadata.json` exists and reporter was enabled. The reporter already did the work — duplicates inflate Observo records and S3 storage.
+- ❌ Re-pushing case/step/attachment when sidecar `.observo-metadata.json` exists and reporter was enabled. The reporter already did the work — duplicates inflate Observo records and S3 storage. Step 8A does not run in that mode either (step 5).
 - ❌ Treating non-zero Playwright exit as fatal. Playwright exits non-zero when tests fail — that's a signal to writeback, not a reason to abort.
 - ❌ Skipping the run-level `results.json` upload when there are no failures. Run-level upload is the **event log** (PRD D2), independent of pass/fail.
 - ❌ Pushing HTML report as an attachment. Human artifact, duplicates `results.json` for machines.
